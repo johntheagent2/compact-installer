@@ -25,4 +25,14 @@ Describe 'Editable catalog' {
         $doc | ConvertTo-Json -Depth 5 | Set-Content $file
         { Get-AppCatalog $file } | Should Throw 'folder name'
     }
+    It 'declares that Claude Code requires Node.js and rejects a requirement on an unknown app' {
+        $apps = @(Get-AppCatalog)
+        ($apps | Where-Object Name -eq 'Claude Code').Requires | Should Be 'OpenJS.NodeJS.LTS'
+        $apps[0].Requires | Should BeNullOrEmpty
+        $doc = Get-Content (Join-Path $root 'apps.json') -Raw | ConvertFrom-Json
+        $doc.apps[0] | Add-Member NoteProperty requires 'No.Such.App'
+        $file = Join-Path $TestDrive 'bad.json'
+        $doc | ConvertTo-Json -Depth 5 | Set-Content $file
+        { Get-AppCatalog $file } | Should Throw 'requires'
+    }
 }

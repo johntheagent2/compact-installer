@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 function Invoke-InstallationDryRun {
-    param([object[]]$Apps, [string]$Disk, [string]$WingetPath, [string]$LogPath)
+    param([object[]]$Apps, [string]$Disk, [string]$WingetPath, [string]$LogPath, [string]$SetupDir, [string]$ClaudeDir, [object[]]$SkillCatalog)
     $passed = $true
     Write-RunMessage $LogPath 'DRY RUN - no app installers will run.'
     if (-not (@(Get-DestinationDisks | Where-Object Root -eq $Disk).Count)) {
@@ -41,6 +41,18 @@ function Invoke-InstallationDryRun {
             Write-RunMessage $LogPath $command
         }
         catch { $passed = $false; Write-RunMessage $LogPath ($app.Name + ': FAILED - ' + $_.Exception.Message) }
+    }
+    if (@($Apps | Where-Object { $_.Id -eq 'Anthropic.ClaudeCode' }).Count -gt 0) {
+        try {
+            $plan = Get-ClaudeSetupPlan -SetupDir $SetupDir -ClaudeDir $ClaudeDir -Catalog $SkillCatalog
+            Write-RunMessage $LogPath ('Claude setup: PASS - files will be written to ' + $ClaudeDir)
+            foreach ($file in $plan.Files) { Write-RunMessage $LogPath ('  Write: ' + $file.Path) }
+            foreach ($path in $plan.Backups) { Write-RunMessage $LogPath ('  Back up: ' + $path) }
+            foreach ($plugin in $plan.Plugins) { Write-RunMessage $LogPath ('  Plugin: {0} ({1})' -f $plugin.Name, $plugin.Source) }
+            foreach ($group in $plan.Skills) { Write-RunMessage $LogPath ('  Skills from {0}: {1}' -f $group.Source, ($group.Names -join ', ')) }
+            if ($plan.Skills.Count -eq 0) { Write-RunMessage $LogPath '  No skills selected.' }
+        }
+        catch { $passed = $false; Write-RunMessage $LogPath ('Claude setup: FAILED - ' + $_.Exception.Message) }
     }
     Write-RunMessage $LogPath ('Dry run log: ' + $LogPath)
     return $passed

@@ -12,19 +12,31 @@ try {
     Import-Module (Join-Path $PSScriptRoot 'src\Prerequisites.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot 'src\Destination.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot 'src\DryRun.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot 'src\ClaudeSetup.psm1') -Force
     $logPath = New-RunLog $PSScriptRoot
     Assert-SupportedWindows
     if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
         throw 'Open install.cmd in an interactive Windows terminal; redirected input/output is not supported.'
     }
     $catalog = @(Get-AppCatalog)
+    $setupDir = Join-Path $PSScriptRoot 'claude-setup'
+    $claudeDir = Join-Path $env:USERPROFILE '.claude'
+    $skillCatalog = $null
     $selection = @()
     $notice = ''
     while ($true) {
         $disk = Read-DestinationDisk -Notice $notice
         if (-not $disk) { break }
         Set-AppDestination -Apps $catalog -Disk $disk
-        $selection = @(Read-AppSelection -Catalog $catalog -Disk $disk)
+        while ($true) {
+            $selection = @(Read-AppSelection -Catalog $catalog -Disk $disk)
+            if ($selection.Count -eq 0 -or -not (@($selection | Where-Object { $_.Id -eq 'Anthropic.ClaudeCode' }).Count)) { break }
+            if (-not $skillCatalog) {
+                try { $skillCatalog = @(Read-SkillCatalog (Join-Path $setupDir 'skills.json')) }
+                catch { $notice = 'Claude setup: ' + $_.Exception.Message; $selection = @(); break }
+            }
+            if ($null -ne (Read-SkillSelection -Catalog $skillCatalog)) { break }
+        }
         if ($selection.Count -eq 0) { continue }
         $wingetPath = Find-WorkingWinGet $logPath
         if (-not $wingetPath) {
@@ -33,7 +45,9 @@ try {
             if ([Console]::ReadKey($true).Key -ne 'P') { $selection = @(); continue }
             $wingetPath = Initialize-WinGet $logPath
         }
-        $verified = Invoke-InstallationDryRun -Apps $selection -Disk $disk -WingetPath $wingetPath -LogPath $logPath
+        try { $selection = @(Add-RequiredApps -Apps $selection -Catalog $catalog -WingetPath $wingetPath -LogPath $logPath) }
+        catch { $notice = $_.Exception.Message; $selection = @(); continue }
+        $verified = Invoke-InstallationDryRun -Apps $selection -Disk $disk -WingetPath $wingetPath -LogPath $logPath -SetupDir $setupDir -ClaudeDir $claudeDir -SkillCatalog $skillCatalog
         if (-not $verified) {
             Write-Host 'Verification failed. Installation blocked. Press a key to change selection.' -ForegroundColor Red
             [void][Console]::ReadKey($true)
@@ -55,6 +69,9 @@ try {
         $results = @(Invoke-InstallSession -Apps $selection -WingetPath $wingetPath -LogPath $logPath -RetryPrompt {
             param($failedApps)
             Read-RetryChoice -FailedApps $failedApps
+        } -ApplySetup {
+            $tools = Resolve-ClaudeSetupTools
+            Invoke-ClaudeSetupApply -SetupDir $setupDir -TargetProfile $env:USERPROFILE -Catalog $skillCatalog -ClaudePath $tools.Claude -NpxPath $tools.Npx
         })
         if (@($results | Where-Object Status -eq 'Failed').Count -gt 0) { $exitCode = 1 }
     }

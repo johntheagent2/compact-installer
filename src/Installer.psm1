@@ -95,8 +95,38 @@ function Invoke-AppInstall {
     return $result
 }
 
+function Add-RequiredApps {
+    param(
+        [Parameter(Mandatory)][object[]]$Apps,
+        [Parameter(Mandatory)][object[]]$Catalog,
+        [Parameter(Mandatory)][string]$WingetPath,
+        [Parameter(Mandatory)][string]$LogPath
+    )
+    foreach ($entry in $Catalog) { $entry.AddedFor = $null }
+    $result = @()
+    foreach ($app in $Apps) {
+        if ($app.Requires) {
+            $required = @($Catalog | Where-Object { $_.Id -eq $app.Requires }) | Select-Object -First 1
+            $present = @($Apps) + @($result) | Where-Object { $_.Id -eq $app.Requires }
+            if ($required -and -not $present) {
+                $query = Invoke-WinGet $WingetPath @('list', '--id', $required.Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity') $LogPath
+                if ($query.Code -eq '0x8A150014') {
+                    $required.AddedFor = $app.Name
+                    Write-RunMessage $LogPath ('{0} added for {1}.' -f $required.Name, $app.Name)
+                    $result += $required
+                }
+                elseif ($query.Code -ne '0x00000000') {
+                    throw ('Could not check installed apps ({0}). {1}' -f $query.Code, $query.Output)
+                }
+            }
+        }
+        $result += $app
+    }
+    $result
+}
+
 function Write-InstallSummary {
-    param([object[]]$Results, [string]$LogPath)
+    param([object[]]$Results, [string]$LogPath, [object[]]$SetupWarnings = @(), [bool]$SetupApplied = $false)
     Write-RunMessage $LogPath ''
     Write-RunMessage $LogPath 'Installation summary'
     foreach ($result in $Results) {
@@ -110,6 +140,17 @@ function Write-InstallSummary {
             Write-RunMessage $LogPath ('  {0} ({1}): {2}' -f $result.Name, $result.Id, $result.Detail)
         }
     }
+    if ($SetupApplied) {
+        Write-RunMessage $LogPath 'Claude setup applied.'
+        if ($SetupWarnings.Count -gt 0) {
+            Write-RunMessage $LogPath 'Setup warnings:'
+            foreach ($warning in $SetupWarnings) {
+                Write-RunMessage $LogPath ('  ' + $warning.Message)
+                if ($warning.Detail) { Write-RunMessage $LogPath ('    ' + ($warning.Detail -replace '\r?\n', ' | ')) -LogOnly }
+            }
+        }
+        Write-RunMessage $LogPath 'Run `claude` and sign in.'
+    }
     Write-RunMessage $LogPath ('Log: ' + $LogPath)
 }
 
@@ -118,10 +159,13 @@ function Invoke-InstallSession {
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Apps,
         [Parameter(Mandatory)][string]$WingetPath,
         [Parameter(Mandatory)][string]$LogPath,
-        [Parameter(Mandatory)][scriptblock]$RetryPrompt
+        [Parameter(Mandatory)][scriptblock]$RetryPrompt,
+        [scriptblock]$ApplySetup
     )
     $results = @{}
     $pending = @($Apps)
+    $setupApplied = $false
+    $setupWarnings = @()
     while ($pending.Count -gt 0) {
         foreach ($app in $pending) {
             $number = [array]::IndexOf($pending, $app) + 1
@@ -132,7 +176,14 @@ function Invoke-InstallSession {
             Write-Host ('  ' + $status) -ForegroundColor $color
         }
         $orderedResults = @($Apps | ForEach-Object { $results[$_.Id] })
-        Write-InstallSummary $orderedResults $LogPath
+        $claude = $results['Anthropic.ClaudeCode']
+        if ($ApplySetup -and -not $setupApplied -and $claude -and $claude.Status -in @('Installed', 'Skipped')) {
+            $setupApplied = $true
+            Write-RunMessage $LogPath 'Applying Claude setup...'
+            try { $setupWarnings = @(& $ApplySetup) }
+            catch { $setupWarnings = @([pscustomobject]@{ Message = 'Claude setup could not be applied.'; Detail = $_.Exception.Message }) }
+        }
+        Write-InstallSummary $orderedResults $LogPath $setupWarnings $setupApplied
         $failed = @($orderedResults | Where-Object Status -eq 'Failed')
         if ($failed.Count -eq 0 -or -not (& $RetryPrompt $failed)) { break }
         Write-RunMessage $LogPath 'Retrying failed apps...'
@@ -141,4 +192,4 @@ function Invoke-InstallSession {
     foreach ($app in $Apps) { $results[$app.Id] }
 }
 
-Export-ModuleMember -Function Get-AppCatalog, New-RunLog, Write-RunMessage, Invoke-InstallSession, Invoke-WinGet
+Export-ModuleMember -Function Get-AppCatalog, New-RunLog, Write-RunMessage, Invoke-InstallSession, Invoke-WinGet, Add-RequiredApps

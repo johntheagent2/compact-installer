@@ -8,6 +8,8 @@
     { "name": "7-Zip", "id": "7zip.7zip", "description": "File archives", "selectedByDefault": true, "supportsCustomLocation": true },
     { "name": "Everything", "id": "voidtools.Everything", "description": "File search", "selectedByDefault": false, "supportsCustomLocation": true },
     { "name": "VLC", "id": "VideoLAN.VLC", "description": "Media player", "selectedByDefault": false, "supportsCustomLocation": true },
-    { "name": "PowerToys", "id": "Microsoft.PowerToys", "description": "Windows utilities", "selectedByDefault": false, "supportsCustomLocation": false }
+    { "name": "PowerToys", "id": "Microsoft.PowerToys", "description": "Windows utilities", "selectedByDefault": false, "supportsCustomLocation": false },
+    { "name": "Claude Code", "id": "Anthropic.ClaudeCode", "description": "AI coding assistant", "selectedByDefault": false, "supportsCustomLocation": false, "requires": "OpenJS.NodeJS.LTS" },
+    { "name": "Node.js", "id": "OpenJS.NodeJS.LTS", "description": "JavaScript runtime (LTS)", "selectedByDefault": false, "supportsCustomLocation": false }
   ]
 }
