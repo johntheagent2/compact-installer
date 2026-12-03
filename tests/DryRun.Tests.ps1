@@ -53,6 +53,12 @@ Describe 'Dry-run verification' {
             $text | Should Match 'Skills from acme/one: s1'
             $text | Should Not Match 's2'
         }
+        It 'labels an app that was added for Claude Code' {
+            $node = @(Get-AppCatalog) | Where-Object Name -eq 'Node.js'
+            $node.AddedFor = 'Claude Code'
+            Invoke-InstallationDryRun -Apps @($node, $claudeApp) -Disk 'C:\' -WingetPath $fake -LogPath $log -SetupDir $setup -ClaudeDir $claudeDir | Should Be $true
+            (Get-Content $log -Raw) | Should Match 'Node\.js: PASS - App default location \(added for Claude Code\)'
+        }
         It 'does not contact the skills installer or claude' {
             Invoke-InstallationDryRun -Apps @($claudeApp) -Disk 'C:\' -WingetPath $fake -LogPath $log -SetupDir $setup -ClaudeDir $claudeDir | Out-Null
             (Get-Content $env:COMPACT_TEST_CALLS -Raw) | Should Not Match 'npx|claude plugin'

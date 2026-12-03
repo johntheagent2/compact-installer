@@ -126,7 +126,7 @@ function Add-RequiredApps {
 }
 
 function Write-InstallSummary {
-    param([object[]]$Results, [string]$LogPath, [object[]]$SetupWarnings = @(), [bool]$SetupApplied = $false)
+    param([object[]]$Results, [string]$LogPath)
     Write-RunMessage $LogPath ''
     Write-RunMessage $LogPath 'Installation summary'
     foreach ($result in $Results) {
@@ -140,17 +140,20 @@ function Write-InstallSummary {
             Write-RunMessage $LogPath ('  {0} ({1}): {2}' -f $result.Name, $result.Id, $result.Detail)
         }
     }
-    if ($SetupApplied) {
-        Write-RunMessage $LogPath 'Claude setup applied.'
-        if ($SetupWarnings.Count -gt 0) {
-            Write-RunMessage $LogPath 'Setup warnings:'
-            foreach ($warning in $SetupWarnings) {
-                Write-RunMessage $LogPath ('  ' + $warning.Message)
-                if ($warning.Detail) { Write-RunMessage $LogPath ('    ' + ($warning.Detail -replace '\r?\n', ' | ')) -LogOnly }
-            }
+    Write-RunMessage $LogPath ('Log: ' + $LogPath)
+}
+
+function Write-SetupSummary {
+    param([object[]]$SetupWarnings, [string]$LogPath)
+    Write-RunMessage $LogPath 'Claude setup applied.'
+    if ($SetupWarnings.Count -gt 0) {
+        Write-RunMessage $LogPath 'Setup warnings:'
+        foreach ($warning in $SetupWarnings) {
+            Write-RunMessage $LogPath ('  ' + $warning.Message)
+            if ($warning.Detail) { Write-RunMessage $LogPath ('    ' + ($warning.Detail -replace '\r?\n', ' | ')) -LogOnly }
         }
-        Write-RunMessage $LogPath 'Run `claude` and sign in.'
     }
+    Write-RunMessage $LogPath 'Run `claude` and sign in.'
     Write-RunMessage $LogPath ('Log: ' + $LogPath)
 }
 
@@ -164,8 +167,6 @@ function Invoke-InstallSession {
     )
     $results = @{}
     $pending = @($Apps)
-    $setupApplied = $false
-    $setupWarnings = @()
     while ($pending.Count -gt 0) {
         foreach ($app in $pending) {
             $number = [array]::IndexOf($pending, $app) + 1
@@ -176,18 +177,19 @@ function Invoke-InstallSession {
             Write-Host ('  ' + $status) -ForegroundColor $color
         }
         $orderedResults = @($Apps | ForEach-Object { $results[$_.Id] })
-        $claude = $results['Anthropic.ClaudeCode']
-        if ($ApplySetup -and -not $setupApplied -and $claude -and $claude.Status -in @('Installed', 'Skipped')) {
-            $setupApplied = $true
-            Write-RunMessage $LogPath 'Applying Claude setup...'
-            try { $setupWarnings = @(& $ApplySetup) }
-            catch { $setupWarnings = @([pscustomobject]@{ Message = 'Claude setup could not be applied.'; Detail = $_.Exception.Message }) }
-        }
-        Write-InstallSummary $orderedResults $LogPath $setupWarnings $setupApplied
+        Write-InstallSummary $orderedResults $LogPath
         $failed = @($orderedResults | Where-Object Status -eq 'Failed')
         if ($failed.Count -eq 0 -or -not (& $RetryPrompt $failed)) { break }
         Write-RunMessage $LogPath 'Retrying failed apps...'
         $pending = @($Apps | Where-Object { $results[$_.Id].Status -eq 'Failed' })
+    }
+    # Apply once, after any retries, so a retried Node.js is in place for the skills installer.
+    $claude = $results['Anthropic.ClaudeCode']
+    if ($ApplySetup -and $claude -and $claude.Status -in @('Installed', 'Skipped')) {
+        Write-RunMessage $LogPath 'Applying Claude setup...'
+        $setupWarnings = try { @(& $ApplySetup) }
+        catch { @([pscustomobject]@{ Message = 'Claude setup could not be applied.'; Detail = $_.Exception.Message }) }
+        Write-SetupSummary @($setupWarnings) $LogPath
     }
     foreach ($app in $Apps) { $results[$app.Id] }
 }

@@ -142,7 +142,7 @@ Describe 'Reading the skill catalog' {
         { Read-SkillCatalog (Save-Catalog $doc) } | Should Throw 'schemaVersion must be 1'
         { Read-SkillCatalog (Save-Catalog @{ schemaVersion = 1; sources = @() }) } | Should Throw 'sources must be a nonempty array'
     }
-    It 'rejects invalid sources, duplicates, and empty skill lists' {
+    It 'rejects invalid sources, duplicates, and skill sources without skills' {
         $doc = Copy-Doc $valid; $doc.sources[0].source = '--bad'
         { Read-SkillCatalog (Save-Catalog $doc) } | Should Throw 'source must be'
         $doc = Copy-Doc $valid; $doc.sources[1].source = 'acme/skills'
@@ -210,6 +210,11 @@ Describe 'Planning and applying the Claude setup' {
         { Get-ClaudeSetupPlan -SetupDir (Join-Path $TestDrive 'absent') -ClaudeDir $claudeDir } | Should Throw 'not found'
         Set-Content (Join-Path $setup 'plugins.json') '{ "schemaVersion": 5 }'
         { Get-ClaudeSetupPlan -SetupDir $setup -ClaudeDir $claudeDir -Catalog $catalog } | Should Throw 'plugins.json'
+    }
+
+    It 'fails the plan when settings.json is not valid JSON' {
+        Set-Content (Join-Path $setup 'settings.json') '{ "model": '
+        { Get-ClaudeSetupPlan -SetupDir $setup -ClaudeDir $claudeDir -Catalog $catalog } | Should Throw 'settings.json'
     }
 
     It 'writes setup files with the target profile and backs up only overwritten files' {

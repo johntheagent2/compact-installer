@@ -23,7 +23,7 @@ Anthropic's command-line coding assistant, offered as an app in the app catalog.
 _Avoid_: Claude CLI, Claude app
 
 **Claude setup**:
-The user's personal Claude Code customizations that the installer restores after installing Claude Code: global instructions, settings, agent definitions, status line, the plugins to reinstall, and the skill catalog. It never includes sign-in credentials, account identity, history, memories, or hooks.
+The user's personal Claude Code customizations that the installer applies after installing Claude Code: global instructions, settings, agent definitions, status line, the plugins to reinstall, and the skill catalog. It never includes sign-in credentials, account identity, history, memories, or hooks.
 _Avoid_: Claude config, Claude profile, dotfiles
 
 **Apply Claude setup**:

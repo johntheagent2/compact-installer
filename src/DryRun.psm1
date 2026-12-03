@@ -18,6 +18,7 @@ function Invoke-InstallationDryRun {
             $installed = Invoke-WinGet $WingetPath @('list', '--id', $app.Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity') $LogPath
             if ($installed.Code -notin @('0x00000000', '0x8A150014')) { throw ('Installed-app check failed: ' + $installed.Output) }
             $target = if ($app.Location) { $app.Location } else { 'App default location' }
+            if ($app.PSObject.Properties['AddedFor'] -and $app.AddedFor) { $target += ' (added for ' + $app.AddedFor + ')' }
             if ($installed.Code -eq '0x00000000') {
                 Write-RunMessage $LogPath ($app.Name + ': PASS - already installed; will skip.')
                 continue

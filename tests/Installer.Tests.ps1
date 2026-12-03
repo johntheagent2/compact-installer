@@ -170,6 +170,27 @@ Describe 'Installing an app selection' {
             $results[0].Status | Should Be 'Installed'
             $setupCalls.Count | Should Be 1
         }
+        It 'waits for a retried Node.js before applying it' {
+            $env:COMPACT_TEST_SCENARIO = 'node-retry'
+            $node = $catalog | Where-Object Name -eq 'Node.js'
+            $nodeInstallsAtApply = New-Object System.Collections.ArrayList
+            $countingApply = { [void]$nodeInstallsAtApply.Add(@(Get-Content $env:COMPACT_TEST_CALLS | Where-Object { $_ -match '^install --id OpenJS\.NodeJS\.LTS ' }).Count) }.GetNewClosure()
+            $retryState = @{ Count = 0 }
+            $retryPrompt = { $retryState.Count++; $retryState.Count -eq 1 }.GetNewClosure()
+            $results = @(Invoke-InstallSession -Apps @($node, $claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt $retryPrompt -ApplySetup $countingApply)
+            ($results.Status -join ',') | Should Be 'Installed,Installed'
+            ($nodeInstallsAtApply -join ',') | Should Be '2'
+        }
+        It 'applies it once when the user declines to retry another failed app' {
+            $env:COMPACT_TEST_SCENARIO = 'node-retry'
+            $node = $catalog | Where-Object Name -eq 'Node.js'
+            $results = @(Invoke-InstallSession -Apps @($node, $claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup $applySetup)
+            ($results.Status -join ',') | Should Be 'Failed,Installed'
+            $setupCalls.Count | Should Be 1
+            $summary = (Get-Content $log -Raw) -split 'Installation summary' | Select-Object -Last 1
+            $summary | Should Match 'Run `claude` and sign in'
+            $summary | Should Match ([regex]::Escape('Log: ' + $log))
+        }
         It 'reports a throwing apply step as a setup warning instead of failing the run' {
             $results = @(Invoke-InstallSession -Apps @($claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup { throw 'setup folder missing' })
             $results[0].Status | Should Be 'Installed'

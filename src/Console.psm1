@@ -47,7 +47,7 @@ function Read-DestinationDisk {
 }
 
 function Read-AppSelection {
-    param([Parameter(Mandatory)][object[]]$Catalog, [string]$Disk = 'C:\')
+    param([Parameter(Mandatory)][object[]]$Catalog, [string]$Disk = 'C:\', [scriptblock]$BeforeReview)
     $position = 0
     $notice = ''
     while ($true) {
@@ -80,6 +80,11 @@ function Read-AppSelection {
                 if ($selected.Count -eq 0) {
                     $notice = 'Select at least one app, or press Esc to cancel.'
                     continue
+                }
+                # Extra choices for the selection (the skill screen) come before the review.
+                if ($BeforeReview) {
+                    try { if (-not (& $BeforeReview $selected)) { continue } }
+                    catch { $notice = $_.Exception.Message; continue }
                 }
                 Write-ScreenHeader 'STEP 3 / 3   Review installation'
                 foreach ($app in $selected) {

@@ -1,4 +1,4 @@
-﻿﻿# Compact Installer
+﻿# Compact Installer
 
 Reinstall your essential apps after a fresh Windows installation. Select the apps, confirm, and let WinGet install them.
 
@@ -162,7 +162,7 @@ Remove an app by deleting its object, or reorder objects to change display order
 
 ## Claude Code and the Claude setup
 
-**Claude Code** is an optional app (not selected by default) installed through WinGet like the others. It always uses its app default location. Selecting it also adds **Node.js** (needed by skills and the status line) unless WinGet finds it already installed; the review screen shows it as "added for Claude Code". An app can declare such a dependency in `apps.json` with an optional `"requires": "<WinGet id of another app>"` field.
+**Claude Code** is an optional app (not selected by default) installed through WinGet like the others. It always uses its app default location. Selecting it also adds **Node.js** (needed by skills and the status line) unless WinGet finds it already installed; the review screen notes it, and the dry run confirms it as "added for Claude Code". An app can declare such a dependency in `apps.json` with an optional `"requires": "<WinGet id of another app>"` field.
 
 When Claude Code is ticked, a **skill selection screen** follows app selection. Skills are grouped by skill source, with one checkbox each and the highlighted skill's description shown. It uses the same keys as the app screen (Up/Down, Space, A, D, Enter to continue); **Esc** returns to app selection and zero skills is allowed. Starting ticks come from `claude-setup\skills.json`; ticks are kept while you change selection but never saved between runs.
 
@@ -170,7 +170,7 @@ After Claude Code is installed, found already installed, or installed by a succe
 
 What is applied:
 
-- Global instructions (`CLAUDE.md`), `settings.json`, agent definitions (`agents\*.md`), and the status line script (`statusline.js`) written to `%USERPROFILE%\.claude`. Profile paths in them are rewritten to the new profile. Any existing file that would be overwritten is first copied to `%USERPROFILE%\.claudeackups\compact-installer-<timestamp>`; every other file is left untouched.
+- Global instructions (`CLAUDE.md`), `settings.json`, agent definitions (`agents\*.md`), and the status line script (`statusline.js`) written to `%USERPROFILE%\.claude`. Profile paths in them are rewritten to the new profile. Any existing file that would be overwritten is first copied to `%USERPROFILE%\.claude\backups\compact-installer-<timestamp>`; every other file is left untouched.
 - Plugins reinstalled by name with `claude plugin marketplace add <source>` and `claude plugin install <name>`.
 - Ticked skills installed with `npx -y skills add <source> -g -a claude-code -s <skills> -y`, one skill source after another, with `DO_NOT_TRACK=1` and `DISABLE_TELEMETRY=1`. Skills stay tracked, so `npx skills update` works later.
 

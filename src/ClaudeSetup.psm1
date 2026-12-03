@@ -114,6 +114,8 @@ function Get-ClaudeSetupPlan {
     $skillPath = Join-Path $SetupDir 'skills.json'
     if (-not (Test-Path -LiteralPath $pluginPath -PathType Leaf)) { throw 'Claude setup is missing plugins.json.' }
     $plugins = Read-PluginList $pluginPath
+    $settingsPath = Join-Path $SetupDir 'settings.json'
+    if (Test-Path -LiteralPath $settingsPath -PathType Leaf) { [void](Read-JsonFile $settingsPath 'settings.json') }
     if (-not $Catalog) { $Catalog = @(Read-SkillCatalog $skillPath) }
     $files = @()
     foreach ($item in $relative) {
@@ -286,7 +288,7 @@ function Export-ClaudeSetup {
     )
     if (-not (Test-Path -LiteralPath $SourceClaudeDir -PathType Container)) { throw ('Claude folder not found: ' + $SourceClaudeDir) }
     $utf8 = New-Object System.Text.UTF8Encoding($false)
-    $profile = $SourceProfile.TrimEnd('\', '/')
+    $sourceRoot = $SourceProfile.TrimEnd('\', '/')
     $output = [ordered]@{}
     $settings = $null
     foreach ($relative in (Get-SetupFileList $SourceClaudeDir)) {
@@ -296,7 +298,7 @@ function Export-ClaudeSetup {
             if ($settings.PSObject.Properties['hooks']) { $settings.PSObject.Properties.Remove('hooks') }
             $text = ($settings | ConvertTo-Json -Depth 32) -replace '\\u0027', "'" -replace '\\u003c', '<' -replace '\\u003e', '>' -replace '\\u0026', '&'
         }
-        $output[$relative] = Convert-ProfileToTokens $text $profile
+        $output[$relative] = Convert-ProfileToTokens $text $sourceRoot
     }
 
     # Plugin list: enabled plugins grouped by marketplace, with the marketplace source.
@@ -342,7 +344,7 @@ function Export-ClaudeSetup {
     }
     $sources = @(foreach ($source in $sourceOrder) { [ordered]@{ source = $source; skills = @($bySource[$source]) } })
     $output['skills.json'] = ([ordered]@{ schemaVersion = 1; sources = $sources } | ConvertTo-Json -Depth 8)
-    $output['skills.json'] = Convert-ProfileToTokens $output['skills.json'] $profile
+    $output['skills.json'] = Convert-ProfileToTokens $output['skills.json'] $sourceRoot
 
     # Refuse to write anything that looks like a credential. Nothing is written before this passes.
     foreach ($relative in $output.Keys) {

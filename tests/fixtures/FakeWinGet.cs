@@ -54,6 +54,15 @@ public static class FakeWinGet
                 return unchecked((int)0x8A150008);
             }
         }
+        if (scenario == "node-retry" && id == "OpenJS.NodeJS.LTS")
+        {
+            int attempts = File.ReadAllLines(calls).Count(line => line.StartsWith("install --id OpenJS.NodeJS.LTS "));
+            if (attempts == 1)
+            {
+                Console.Error.WriteLine("Download failed: connection lost.");
+                return unchecked((int)0x8A150008);
+            }
+        }
         if ((scenario == "mixed" || scenario == "retry") && id == "Discord.Discord")
         {
             int attempts = File.ReadAllLines(calls).Count(line => line.StartsWith("install --id Discord.Discord "));

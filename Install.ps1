@@ -21,22 +21,22 @@ try {
     $catalog = @(Get-AppCatalog)
     $setupDir = Join-Path $PSScriptRoot 'claude-setup'
     $claudeDir = Join-Path $env:USERPROFILE '.claude'
-    $skillCatalog = $null
+    $skills = @{ Catalog = $null }
     $selection = @()
     $notice = ''
     while ($true) {
         $disk = Read-DestinationDisk -Notice $notice
         if (-not $disk) { break }
         Set-AppDestination -Apps $catalog -Disk $disk
-        while ($true) {
-            $selection = @(Read-AppSelection -Catalog $catalog -Disk $disk)
-            if ($selection.Count -eq 0 -or -not (@($selection | Where-Object { $_.Id -eq 'Anthropic.ClaudeCode' }).Count)) { break }
-            if (-not $skillCatalog) {
-                try { $skillCatalog = @(Read-SkillCatalog (Join-Path $setupDir 'skills.json')) }
-                catch { $notice = 'Claude setup: ' + $_.Exception.Message; $selection = @(); break }
+        $selection = @(Read-AppSelection -Catalog $catalog -Disk $disk -BeforeReview {
+            param($chosen)
+            if (-not @($chosen | Where-Object { $_.Id -eq 'Anthropic.ClaudeCode' }).Count) { return $true }
+            if (-not $skills.Catalog) {
+                try { $skills.Catalog = @(Read-SkillCatalog (Join-Path $setupDir 'skills.json')) }
+                catch { throw ('Claude setup: ' + $_.Exception.Message) }
             }
-            if ($null -ne (Read-SkillSelection -Catalog $skillCatalog)) { break }
-        }
+            return ($null -ne (Read-SkillSelection -Catalog $skills.Catalog))
+        })
         if ($selection.Count -eq 0) { continue }
         $wingetPath = Find-WorkingWinGet $logPath
         if (-not $wingetPath) {
@@ -47,7 +47,7 @@ try {
         }
         try { $selection = @(Add-RequiredApps -Apps $selection -Catalog $catalog -WingetPath $wingetPath -LogPath $logPath) }
         catch { $notice = $_.Exception.Message; $selection = @(); continue }
-        $verified = Invoke-InstallationDryRun -Apps $selection -Disk $disk -WingetPath $wingetPath -LogPath $logPath -SetupDir $setupDir -ClaudeDir $claudeDir -SkillCatalog $skillCatalog
+        $verified = Invoke-InstallationDryRun -Apps $selection -Disk $disk -WingetPath $wingetPath -LogPath $logPath -SetupDir $setupDir -ClaudeDir $claudeDir -SkillCatalog $skills.Catalog
         if (-not $verified) {
             Write-Host 'Verification failed. Installation blocked. Press a key to change selection.' -ForegroundColor Red
             [void][Console]::ReadKey($true)
@@ -71,7 +71,7 @@ try {
             Read-RetryChoice -FailedApps $failedApps
         } -ApplySetup {
             $tools = Resolve-ClaudeSetupTools
-            Invoke-ClaudeSetupApply -SetupDir $setupDir -TargetProfile $env:USERPROFILE -Catalog $skillCatalog -ClaudePath $tools.Claude -NpxPath $tools.Npx
+            Invoke-ClaudeSetupApply -SetupDir $setupDir -TargetProfile $env:USERPROFILE -Catalog $skills.Catalog -ClaudePath $tools.Claude -NpxPath $tools.Npx
         })
         if (@($results | Where-Object Status -eq 'Failed').Count -gt 0) { $exitCode = 1 }
     }
