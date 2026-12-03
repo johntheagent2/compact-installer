@@ -47,7 +47,7 @@ function Read-DestinationDisk {
 }
 
 function Read-AppSelection {
-    param([Parameter(Mandatory)][object[]]$Catalog, [string]$Disk = 'C:\')
+    param([Parameter(Mandatory)][object[]]$Catalog, [string]$Disk = 'C:\', [scriptblock]$BeforeReview)
     $position = 0
     $notice = ''
     while ($true) {
@@ -81,10 +81,20 @@ function Read-AppSelection {
                     $notice = 'Select at least one app, or press Esc to cancel.'
                     continue
                 }
+                # Extra choices for the selection (the skill screen) come before the review.
+                if ($BeforeReview) {
+                    try { if (-not (& $BeforeReview $selected)) { continue } }
+                    catch { $notice = $_.Exception.Message; continue }
+                }
                 Write-ScreenHeader 'STEP 3 / 3   Review installation'
                 foreach ($app in $selected) {
                     $target = if ($app.Location) { $app.Location } else { 'App default location' }
                     Write-TerminalLine ('  {0}: {1}' -f $app.Name, $target) White
+                }
+                foreach ($app in $selected) {
+                    if (-not $app.Requires) { continue }
+                    $required = @($Catalog | Where-Object { $_.Id -eq $app.Requires -and -not $_.Selected }) | Select-Object -First 1
+                    if ($required) { Write-TerminalLine ('  {0}: App default location - added for {1} unless already installed' -f $required.Name, $app.Name) Yellow }
                 }
                 Write-Host ''
                 Write-Host 'Existing apps will be skipped. Windows may ask for permission.'
@@ -100,6 +110,42 @@ function Read-AppSelection {
     }
 }
 
+function Read-SkillSelection {
+    param([Parameter(Mandatory)][object[]]$Catalog)
+    $rows = @(foreach ($group in $Catalog) { foreach ($skill in $group.Skills) { [pscustomobject]@{ Source = $group.Source; Skill = $skill } } })
+    $position = 0
+    while ($true) {
+        Write-ScreenHeader 'STEP 2b / 3   Choose Claude skills'
+        Write-TerminalLine ('Selected: {0} of {1}' -f @($rows | Where-Object { $_.Skill.Selected }).Count, $rows.Count) Cyan
+        Write-Host ''
+        $lastSource = $null
+        for ($index = 0; $index -lt $rows.Count; $index++) {
+            if ($rows[$index].Source -ne $lastSource) {
+                $lastSource = $rows[$index].Source
+                Write-TerminalLine ('  ' + $lastSource) White
+            }
+            $cursor = if ($index -eq $position) { '>' } else { ' ' }
+            $mark = if ($rows[$index].Skill.Selected) { 'x' } else { ' ' }
+            $color = if ($index -eq $position) { 'Cyan' } else { 'Gray' }
+            Write-TerminalLine ('  {0} [{1}] {2}' -f $cursor, $mark, $rows[$index].Skill.Name) $color
+        }
+        Write-Host ''
+        Write-TerminalLine $rows[$position].Skill.Description DarkGray
+        Write-Host ''
+        Write-Host 'Up/Down: move | Space: toggle | A: select all | D: deselect all'
+        Write-Host 'Enter: continue | Esc: back to apps'
+        switch ([Console]::ReadKey($true).Key) {
+            'UpArrow' { $position = ($position + $rows.Count - 1) % $rows.Count }
+            'DownArrow' { $position = ($position + 1) % $rows.Count }
+            'Spacebar' { $rows[$position].Skill.Selected = -not $rows[$position].Skill.Selected }
+            'A' { foreach ($row in $rows) { $row.Skill.Selected = $true } }
+            'D' { foreach ($row in $rows) { $row.Skill.Selected = $false } }
+            'Escape' { return $null }
+            'Enter' { return , $Catalog }
+        }
+    }
+}
+
 function Read-RetryChoice {
     param([object[]]$FailedApps)
     Write-Host ''
@@ -107,4 +153,4 @@ function Read-RetryChoice {
     return ([Console]::ReadKey($true).Key -eq 'Y')
 }
 
-Export-ModuleMember -Function Read-AppSelection, Read-RetryChoice, Read-DestinationDisk
+Export-ModuleMember -Function Read-AppSelection, Read-SkillSelection, Read-RetryChoice, Read-DestinationDisk

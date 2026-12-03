@@ -95,6 +95,36 @@ function Invoke-AppInstall {
     return $result
 }
 
+function Add-RequiredApps {
+    param(
+        [Parameter(Mandatory)][object[]]$Apps,
+        [Parameter(Mandatory)][object[]]$Catalog,
+        [Parameter(Mandatory)][string]$WingetPath,
+        [Parameter(Mandatory)][string]$LogPath
+    )
+    foreach ($entry in $Catalog) { $entry.AddedFor = $null }
+    $result = @()
+    foreach ($app in $Apps) {
+        if ($app.Requires) {
+            $required = @($Catalog | Where-Object { $_.Id -eq $app.Requires }) | Select-Object -First 1
+            $present = @($Apps) + @($result) | Where-Object { $_.Id -eq $app.Requires }
+            if ($required -and -not $present) {
+                $query = Invoke-WinGet $WingetPath @('list', '--id', $required.Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity') $LogPath
+                if ($query.Code -eq '0x8A150014') {
+                    $required.AddedFor = $app.Name
+                    Write-RunMessage $LogPath ('{0} added for {1}.' -f $required.Name, $app.Name)
+                    $result += $required
+                }
+                elseif ($query.Code -ne '0x00000000') {
+                    throw ('Could not check installed apps ({0}). {1}' -f $query.Code, $query.Output)
+                }
+            }
+        }
+        $result += $app
+    }
+    $result
+}
+
 function Write-InstallSummary {
     param([object[]]$Results, [string]$LogPath)
     Write-RunMessage $LogPath ''
@@ -113,12 +143,27 @@ function Write-InstallSummary {
     Write-RunMessage $LogPath ('Log: ' + $LogPath)
 }
 
+function Write-SetupSummary {
+    param([object[]]$SetupWarnings, [string]$LogPath)
+    Write-RunMessage $LogPath 'Claude setup applied.'
+    if ($SetupWarnings.Count -gt 0) {
+        Write-RunMessage $LogPath 'Setup warnings:'
+        foreach ($warning in $SetupWarnings) {
+            Write-RunMessage $LogPath ('  ' + $warning.Message)
+            if ($warning.Detail) { Write-RunMessage $LogPath ('    ' + ($warning.Detail -replace '\r?\n', ' | ')) -LogOnly }
+        }
+    }
+    Write-RunMessage $LogPath 'Run `claude` and sign in.'
+    Write-RunMessage $LogPath ('Log: ' + $LogPath)
+}
+
 function Invoke-InstallSession {
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Apps,
         [Parameter(Mandatory)][string]$WingetPath,
         [Parameter(Mandatory)][string]$LogPath,
-        [Parameter(Mandatory)][scriptblock]$RetryPrompt
+        [Parameter(Mandatory)][scriptblock]$RetryPrompt,
+        [scriptblock]$ApplySetup
     )
     $results = @{}
     $pending = @($Apps)
@@ -138,7 +183,15 @@ function Invoke-InstallSession {
         Write-RunMessage $LogPath 'Retrying failed apps...'
         $pending = @($Apps | Where-Object { $results[$_.Id].Status -eq 'Failed' })
     }
+    # Apply once, after any retries, so a retried Node.js is in place for the skills installer.
+    $claude = $results['Anthropic.ClaudeCode']
+    if ($ApplySetup -and $claude -and $claude.Status -in @('Installed', 'Skipped')) {
+        Write-RunMessage $LogPath 'Applying Claude setup...'
+        $setupWarnings = try { @(& $ApplySetup) }
+        catch { @([pscustomobject]@{ Message = 'Claude setup could not be applied.'; Detail = $_.Exception.Message }) }
+        Write-SetupSummary @($setupWarnings) $LogPath
+    }
     foreach ($app in $Apps) { $results[$app.Id] }
 }
 
-Export-ModuleMember -Function Get-AppCatalog, New-RunLog, Write-RunMessage, Invoke-InstallSession, Invoke-WinGet
+Export-ModuleMember -Function Get-AppCatalog, New-RunLog, Write-RunMessage, Invoke-InstallSession, Invoke-WinGet, Add-RequiredApps

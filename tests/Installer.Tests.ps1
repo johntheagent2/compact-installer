@@ -14,11 +14,43 @@ Describe 'Installing an app selection' {
         $catalog = @(Get-AppCatalog)
     }
 
-    It 'starts every catalog with the five agreed defaults and three optional apps' {
+    It 'starts every catalog with the five agreed defaults and five optional apps' {
         (($catalog | Where-Object Selected | ForEach-Object Name) -join ',') | Should Be 'Steam,Discord,Notepad++,UniKey,7-Zip'
-        (($catalog | Where-Object { -not $_.Selected } | ForEach-Object Name) -join ',') | Should Be 'Everything,VLC,PowerToys'
+        (($catalog | Where-Object { -not $_.Selected } | ForEach-Object Name) -join ',') | Should Be 'Everything,VLC,PowerToys,Claude Code,Node.js'
         $catalog[0].Selected = $false
         @(Get-AppCatalog)[0].Selected | Should Be $true
+    }
+
+    It 'lists Claude Code and Node.js LTS by their WinGet ids, always at the app default location' {
+        $claude = $catalog | Where-Object Name -eq 'Claude Code'
+        $node = $catalog | Where-Object Name -eq 'Node.js'
+        $claude.Id | Should Be 'Anthropic.ClaudeCode'
+        $claude.Selected | Should Be $false
+        $claude.SupportsCustomLocation | Should Be $false
+        $node.Id | Should Be 'OpenJS.NodeJS.LTS'
+        $node.SupportsCustomLocation | Should Be $false
+    }
+
+    It 'adds Node.js before Claude Code when Node.js is not installed' {
+        $claude = $catalog | Where-Object Name -eq 'Claude Code'
+        $selection = @(Add-RequiredApps -Apps @($catalog[0], $claude) -Catalog $catalog -WingetPath $fakeWinget -LogPath $log)
+        ($selection | ForEach-Object Name) -join ',' | Should Be 'Steam,Node.js,Claude Code'
+        ($catalog | Where-Object Name -eq 'Node.js').AddedFor | Should Be 'Claude Code'
+    }
+
+    It 'does not add Node.js when WinGet detects it already installed' {
+        $env:COMPACT_TEST_SCENARIO = 'node-installed'
+        $claude = $catalog | Where-Object Name -eq 'Claude Code'
+        $selection = @(Add-RequiredApps -Apps @($claude) -Catalog $catalog -WingetPath $fakeWinget -LogPath $log)
+        ($selection | ForEach-Object Name) -join ',' | Should Be 'Claude Code'
+    }
+
+    It 'does not add Node.js twice or query it when the user already selected it' {
+        $claude = $catalog | Where-Object Name -eq 'Claude Code'
+        $node = $catalog | Where-Object Name -eq 'Node.js'
+        $selection = @(Add-RequiredApps -Apps @($claude, $node) -Catalog $catalog -WingetPath $fakeWinget -LogPath $log)
+        ($selection | ForEach-Object Name) -join ',' | Should Be 'Claude Code,Node.js'
+        Test-Path $env:COMPACT_TEST_CALLS | Should Be $false
     }
 
     It 'installs only the chosen app using its exact identity without upgrading' {
@@ -99,6 +131,75 @@ Describe 'Installing an app selection' {
         $results[0].Status | Should Be 'Failed'
         $results[0].Detail | Should Match '0x00000057'
         $results[0].Detail | Should Match 'Unexpected installer error'
+    }
+
+    Context 'applying the Claude setup' {
+        BeforeEach {
+            $claude = $catalog | Where-Object Name -eq 'Claude Code'
+            $setupCalls = New-Object System.Collections.ArrayList
+            $applySetup = { [void]$setupCalls.Add('applied'); [pscustomobject]@{ Message = 'Skill source acme/x failed.'; Detail = 'network unreachable' } }.GetNewClosure()
+        }
+        It 'applies it once after Claude Code is installed and reports warnings in the summary and log' {
+            $results = @(Invoke-InstallSession -Apps @($claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup $applySetup)
+            $results[0].Status | Should Be 'Installed'
+            $setupCalls.Count | Should Be 1
+            $text = Get-Content $log -Raw
+            $text | Should Match 'Setup warnings:'
+            $text | Should Match 'Skill source acme/x failed\.'
+            $text | Should Match 'network unreachable'
+            $text | Should Match 'Run `claude` and sign in'
+        }
+        It 'applies it when Claude Code is skipped as already installed' {
+            $env:COMPACT_TEST_SCENARIO = 'already'
+            $results = @(Invoke-InstallSession -Apps @($claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup $applySetup)
+            $results[0].Status | Should Be 'Skipped'
+            $setupCalls.Count | Should Be 1
+        }
+        It 'does not apply it when Claude Code failed, and does not fail the app results for warnings' {
+            $env:COMPACT_TEST_SCENARIO = 'claude-fail'
+            $results = @(Invoke-InstallSession -Apps @($claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup $applySetup)
+            $results[0].Status | Should Be 'Failed'
+            $setupCalls.Count | Should Be 0
+            (Get-Content $log -Raw) | Should Not Match 'sign in'
+        }
+        It 'applies it once after a successful retry of Claude Code' {
+            $env:COMPACT_TEST_SCENARIO = 'claude-retry'
+            $retryState = @{ Count = 0 }
+            $retryPrompt = { $retryState.Count++; $retryState.Count -eq 1 }.GetNewClosure()
+            $results = @(Invoke-InstallSession -Apps @($claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt $retryPrompt -ApplySetup $applySetup)
+            $results[0].Status | Should Be 'Installed'
+            $setupCalls.Count | Should Be 1
+        }
+        It 'waits for a retried Node.js before applying it' {
+            $env:COMPACT_TEST_SCENARIO = 'node-retry'
+            $node = $catalog | Where-Object Name -eq 'Node.js'
+            $nodeInstallsAtApply = New-Object System.Collections.ArrayList
+            $countingApply = { [void]$nodeInstallsAtApply.Add(@(Get-Content $env:COMPACT_TEST_CALLS | Where-Object { $_ -match '^install --id OpenJS\.NodeJS\.LTS ' }).Count) }.GetNewClosure()
+            $retryState = @{ Count = 0 }
+            $retryPrompt = { $retryState.Count++; $retryState.Count -eq 1 }.GetNewClosure()
+            $results = @(Invoke-InstallSession -Apps @($node, $claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt $retryPrompt -ApplySetup $countingApply)
+            ($results.Status -join ',') | Should Be 'Installed,Installed'
+            ($nodeInstallsAtApply -join ',') | Should Be '2'
+        }
+        It 'applies it once when the user declines to retry another failed app' {
+            $env:COMPACT_TEST_SCENARIO = 'node-retry'
+            $node = $catalog | Where-Object Name -eq 'Node.js'
+            $results = @(Invoke-InstallSession -Apps @($node, $claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup $applySetup)
+            ($results.Status -join ',') | Should Be 'Failed,Installed'
+            $setupCalls.Count | Should Be 1
+            $summary = (Get-Content $log -Raw) -split 'Installation summary' | Select-Object -Last 1
+            $summary | Should Match 'Run `claude` and sign in'
+            $summary | Should Match ([regex]::Escape('Log: ' + $log))
+        }
+        It 'reports a throwing apply step as a setup warning instead of failing the run' {
+            $results = @(Invoke-InstallSession -Apps @($claude) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup { throw 'setup folder missing' })
+            $results[0].Status | Should Be 'Installed'
+            (Get-Content $log -Raw) | Should Match 'Claude setup could not be applied'
+        }
+        It 'does not apply it when Claude Code was not selected' {
+            $results = @(Invoke-InstallSession -Apps @($catalog[2]) -WingetPath $fakeWinget -LogPath $log -RetryPrompt { $false } -ApplySetup $applySetup)
+            $setupCalls.Count | Should Be 0
+        }
     }
 
     It 'does not execute any package command for an empty selection' {

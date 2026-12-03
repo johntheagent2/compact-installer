@@ -27,6 +27,11 @@ public static class FakeWinGet
                 Console.Error.WriteLine("Cannot open package source.");
                 return unchecked((int)0x8A150045);
             }
+            if (scenario == "node-installed" && id == "OpenJS.NodeJS.LTS")
+            {
+                Console.WriteLine("Already installed");
+                return 0;
+            }
             if (scenario == "mixed" && id == "Valve.Steam")
             {
                 Console.WriteLine("Application deja installee");
@@ -39,6 +44,24 @@ public static class FakeWinGet
         {
             Console.Error.WriteLine("Missing safe installation flags.");
             return 87;
+        }
+        if ((scenario == "claude-fail" || scenario == "claude-retry") && id == "Anthropic.ClaudeCode")
+        {
+            int attempts = File.ReadAllLines(calls).Count(line => line.StartsWith("install --id Anthropic.ClaudeCode "));
+            if (scenario == "claude-fail" || attempts == 1)
+            {
+                Console.Error.WriteLine("Download failed: connection lost.");
+                return unchecked((int)0x8A150008);
+            }
+        }
+        if (scenario == "node-retry" && id == "OpenJS.NodeJS.LTS")
+        {
+            int attempts = File.ReadAllLines(calls).Count(line => line.StartsWith("install --id OpenJS.NodeJS.LTS "));
+            if (attempts == 1)
+            {
+                Console.Error.WriteLine("Download failed: connection lost.");
+                return unchecked((int)0x8A150008);
+            }
         }
         if ((scenario == "mixed" || scenario == "retry") && id == "Discord.Discord")
         {

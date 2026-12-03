@@ -1,0 +1,13 @@
+{
+    "schemaVersion":  1,
+    "marketplaces":  [
+                         {
+                             "name":  "claude-plugins-official",
+                             "source":  "anthropics/claude-plugins-official",
+                             "plugins":  [
+                                             "frontend-design",
+                                             "claude-md-management"
+                                         ]
+                         }
+                     ]
+}

@@ -22,13 +22,17 @@ function Read-AppCatalog {
         foreach ($field in @('selectedByDefault', 'supportsCustomLocation')) {
             if (-not $app.PSObject.Properties[$field] -or $app.$field -isnot [bool]) { throw "apps.json: '$label.$field' must be true or false." }
         }
-        foreach ($field in @('version', 'architecture', 'notes')) {
+        foreach ($field in @('version', 'architecture', 'notes', 'requires')) {
             if (-not $app.PSObject.Properties[$field]) { $app | Add-Member NoteProperty $field $null }
             if ($null -ne $app.$field -and ($app.$field -isnot [string] -or [string]::IsNullOrWhiteSpace($app.$field) -or $app.$field -match '[\x00-\x1F]')) { throw "apps.json: '$label.$field' must be a nonempty string or null." }
         }
         if ($app.version -and $app.version -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { throw "apps.json: '$label.version' is invalid." }
         if ($app.architecture -and $app.architecture -notin @('x64', 'x86', 'neutral')) { throw "apps.json: '$label.architecture' must be x64, x86, or neutral on this x64 installer." }
-        $result += [pscustomobject]@{ Name = $label; Id = $app.id; Description = $app.description; Selected = $app.selectedByDefault; SupportsCustomLocation = $app.supportsCustomLocation; Version = $app.version; Architecture = $app.architecture; Notes = $app.notes; Location = $null }
+        if ($app.requires -and $app.requires -notmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]*\.[A-Za-z0-9.+_-]+$') { throw "apps.json: '$label.requires' must be the id of another app." }
+        $result += [pscustomobject]@{ Name = $label; Id = $app.id; Description = $app.description; Selected = $app.selectedByDefault; SupportsCustomLocation = $app.supportsCustomLocation; Version = $app.version; Architecture = $app.architecture; Notes = $app.notes; Requires = $app.requires; AddedFor = $null; Location = $null }
+    }
+    foreach ($app in $result) {
+        if ($app.Requires -and -not ($result | Where-Object { $_.Id -eq $app.Requires -and $_.Id -ne $app.Id })) { throw "apps.json: '$($app.Name).requires' must be the id of another app." }
     }
     $result
 }
