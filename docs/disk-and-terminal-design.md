@@ -13,8 +13,8 @@ Existing installation-only scope, defaults, skip/retry behavior, and logging rem
 
 - Choose one destination disk per run for all selected apps that support a custom location.
 - Use a guided terminal flow: choose disk, select apps, review, install, results.
-- Use cyan highlights, clear spacing, short app descriptions, and green/yellow/red result statuses; adapt the layout to terminal width and retain keyboard controls.
-- During installation, show compact per-app statuses and an overall count such as `Installing 2 of 5`. Save detailed command output in the log and show failure details on the final results screen.
+- Show each step as a fixed-width coloured tag carrying a status symbol (`✔` finished, `▸` in progress, `✘` failed, `!` needs you); teal is the only accent, green/yellow/red show status, grey is for hints, and colours adapt to light and dark terminals. Finished steps shrink to one tagged line; below 80 columns descriptions and grey details are dropped. Keyboard controls are retained. (Issue #4.)
+- During installation, show one line per app with its status and time, plus a live spinner and a bar counting finished apps (such as `2/5`). Save full commands and command output in the log only, and show failure details in a `failed` block at the end.
 - Choosing C: uses each app's default installation directory rather than C:\Apps. Do not pass a custom location for this choice.
 - If a chosen destination is unavailable or cannot accept the destination folder, explain the issue and return to disk selection rather than silently switching disks.
 - Existing applications remain skipped even when another disk is selected; do not relocate them.

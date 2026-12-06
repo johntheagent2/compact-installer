@@ -50,7 +50,7 @@ func Run(env Env) int {
 }
 
 func runInstaller(env Env, th *ui.Theme) int {
-	log, err := runlog.New(env.ExeDir, env.Now, env.Out)
+	log, err := runlog.New(env.ExeDir, env.Now)
 	if err != nil {
 		fmt.Fprintln(env.Out, th.Line(ui.Failed, "failed", th.Red("No log could be created. Extract the installer into a folder you can write to.")))
 		return 1

@@ -116,12 +116,7 @@ func (s *diskScreen) View() string {
 		d := s.disks[s.pos]
 		return th.Line(ui.Done, "disk", d.Root+"  "+d.Label)
 	}
-	labelW := 0
-	for _, d := range s.disks {
-		if len(d.Label) > labelW {
-			labelW = len(d.Label)
-		}
-	}
+	labelW := longest(len(s.disks), func(i int) string { return s.disks[i].Label })
 	narrow := ui.Narrow(s.width)
 	var b strings.Builder
 	b.WriteString(th.Line(ui.Active, "disk", th.Bold("Where should new apps go?")) + "\n\n")
@@ -273,12 +268,7 @@ func (s *appScreen) View() string {
 		}
 		return th.Line(ui.Done, "apps", list)
 	}
-	nameW := 0
-	for _, a := range s.apps {
-		if len(a.Name) > nameW {
-			nameW = len(a.Name)
-		}
-	}
+	nameW := longest(len(s.apps), func(i int) string { return s.apps[i].Name })
 	narrow := ui.Narrow(s.width)
 	var b strings.Builder
 	b.WriteString(th.Line(ui.Active, "apps", th.Bold("Choose what to install")+th.Grey(fmt.Sprintf(" %s %d of %d", ui.Dot, len(chosen), len(s.apps)))) + "\n\n")
@@ -404,12 +394,6 @@ func (s *skillScreen) View() string {
 	var lines []line
 	cursorLine := 0
 	last := ""
-	nameW := 0
-	for _, r := range s.rows {
-		if len(r.skill.Name) > nameW {
-			nameW = len(r.skill.Name)
-		}
-	}
 	for i, r := range s.rows {
 		if r.source != last {
 			last = r.source
@@ -515,12 +499,7 @@ func (s *reviewScreen) View() string {
 		}
 		return th.Line(ui.Done, "review", ui.Count(len(rows), "app"))
 	}
-	nameW := 0
-	for _, a := range rows {
-		if len(a.Name) > nameW {
-			nameW = len(a.Name)
-		}
-	}
+	nameW := longest(len(rows), func(i int) string { return rows[i].Name })
 	narrow := ui.Narrow(s.width)
 	var b strings.Builder
 	b.WriteString(th.Line(ui.Active, "review", th.Bold("Ready for a dry run")) + "\n\n")

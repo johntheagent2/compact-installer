@@ -284,16 +284,15 @@ func (in *installer) applyClaudeSetup() (int, error) {
 		warnings = []claudesetup.Warning{{Message: "Claude setup could not be applied.", Detail: applyErr.Error()}}
 	}
 	in.writeSetupSummary(warnings)
-	if applyErr != nil || planErr != nil {
-		detail := applyErr
-		if detail == nil {
-			detail = planErr
-		}
-		in.print(th.Line(ui.Needs, "claude setup", th.Yellow("Claude setup could not be applied")), ui.Body(th.Grey(ui.Fit(firstLine(detail.Error()), in.room()))))
+	if applyErr != nil {
+		in.print(th.Line(ui.Needs, "claude setup", th.Yellow("Claude setup could not be applied")), ui.Body(th.Grey(ui.Fit(firstLine(applyErr.Error()), in.room()))))
 		return len(warnings), nil
 	}
 	in.print(th.Line(ui.Done, "claude setup", th.Bold("Claude setup applied")), "")
-	in.printSetupItems(plan, warnings, now)
+	// The plan only lists the items; without it the setup was still applied.
+	if planErr == nil {
+		in.printSetupItems(plan, warnings, now)
+	}
 	return len(warnings), nil
 }
 

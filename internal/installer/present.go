@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/johntheagent2/compact-installer/internal/ui"
 )
 
@@ -55,13 +56,16 @@ func (in *installer) itemHint(nameW int, hint string) string {
 }
 
 func widest(names []string) int {
+	return longest(len(names), func(i int) string { return names[i] }) + 2
+}
+
+// longest is the widest of n names, in terminal cells, so columns line up for non-ASCII names.
+func longest(n int, name func(int) string) int {
 	w := 0
-	for _, n := range names {
-		if len(n) > w {
-			w = len(n)
-		}
+	for i := 0; i < n; i++ {
+		w = max(w, ansi.StringWidth(name(i)))
 	}
-	return w + 2
+	return w
 }
 
 // since is the time on the environment's clock since start.
