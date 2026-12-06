@@ -1,0 +1,8 @@
+Installation summary
+  Steam        Skipped   Already installed.
+  Discord      Failed    See failure details below.
+  Notepad++    Installed Installation completed.
+Failed apps:
+  Discord (Discord.Discord): Installation failed (0x8A150008). Download failed: connection lost.
+Log: <EXE>\logs\install-<STAMP>.log
+

@@ -1,0 +1,28 @@
+ COMPACT INSTALLER
+ STEP 2 / 3   Choose your apps
+------------------------------------------------------------------------
+Disk: C:\ | Selected: 4
+
+  [x] Steam        Gaming
+      App default location
+  [x] Discord      Chat
+      App default location
+> [ ] Notepad++    Text editor
+      App default location
+  [x] UniKey       Vietnamese keyboard
+      App default location
+  [x] 7-Zip        File archives
+      App default location
+  [ ] Everything   File search
+      App default location
+  [ ] VLC          Media player
+      App default location
+  [ ] PowerToys    Windows utilities
+      App default location
+  [ ] Claude Code  AI coding assistant
+      App default location
+  [ ] Node.js      JavaScript runtime (LTS)
+      App default location
+
+Up/Down: move | Space: toggle | A: select all | D: deselect all
+Enter: review | Esc: back to disks

@@ -1,0 +1,14 @@
+ COMPACT INSTALLER
+ STEP 3 / 3   Review installation
+------------------------------------------------------------------------
+  Steam: <DISK-D>\Apps\Steam
+  Discord: App default location
+  Notepad++: <DISK-D>\Apps\Notepad++
+  UniKey: <DISK-D>\Apps\UniKey
+  7-Zip: <DISK-D>\Apps\7-Zip
+
+Existing apps will be skipped. Windows may ask for permission.
+Continuing accepts the selected app licenses and WinGet source terms.
+Dry run checks packages without running app installers.
+
+> Dry run: Enter or D | Esc: back to disks | Other: change selection

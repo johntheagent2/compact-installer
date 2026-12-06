@@ -18,6 +18,10 @@ The disk the user chooses for new application installations that support a custo
 **App default location**:
 The installation directory chosen by an application's own installer when the user does not supply a custom destination.
 
+**Dry run**:
+Checking that every app in the app selection, and the Claude setup if Claude Code is selected, can be installed as planned without running any installer. Installation starts only after a dry run passes.
+_Avoid_: Preflight, verification
+
 **Claude Code**:
 Anthropic's command-line coding assistant, offered as an app in the app catalog.
 _Avoid_: Claude CLI, Claude app

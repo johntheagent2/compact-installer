@@ -1,0 +1,7 @@
+ COMPACT INSTALLER
+ STEP 1 / 3   Choose installation disk
+------------------------------------------------------------------------
+> C:\ Windows | 120.0 GB free | App defaults
+  <DISK-D>\ Data | 500.0 GB free | <DISK-D>\Apps
+
+Up/Down Move | Enter Choose | Esc Cancel

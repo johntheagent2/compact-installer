@@ -1,0 +1,17 @@
+DRY RUN - no app installers will run.
+Checking Steam...
+Steam: PASS - <DISK-D>\Apps\Steam
+winget install --id "Valve.Steam" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --location "<DISK-D>\Apps\Steam"
+Checking Discord...
+Discord: PASS - already installed; will skip.
+Checking Notepad++...
+Notepad++: PASS - <DISK-D>\Apps\Notepad++
+winget install --id "Notepad++.Notepad++" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --location "<DISK-D>\Apps\Notepad++"
+Checking UniKey...
+UniKey: PASS - <DISK-D>\Apps\UniKey
+winget install --id "UniKey.UniKey" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --version "4.6.230919" --architecture x64 --location "<DISK-D>\Apps\UniKey"
+Checking 7-Zip...
+7-Zip: PASS - <DISK-D>\Apps\7-Zip
+winget install --id "7zip.7zip" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --location "<DISK-D>\Apps\7-Zip"
+Dry run log: <EXE>\logs\install-<STAMP>.log
+Dry run passed. I: Install | C: Change selection | Any other key: Exit

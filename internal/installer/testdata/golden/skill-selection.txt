@@ -1,0 +1,18 @@
+ COMPACT INSTALLER
+ STEP 2b / 3   Choose Claude skills
+------------------------------------------------------------------------
+Selected: 3 of 5
+
+  acme/one
+    [x] s1
+  > [x] s2
+    [ ] s3
+  acme/two
+    [ ] t1
+  acme/three
+    [x] u1
+
+D2
+
+Up/Down: move | Space: toggle | A: select all | D: deselect all
+Enter: continue | Esc: back to apps
