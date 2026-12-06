@@ -1,0 +1,16 @@
+ [1;38;2;94;234;211;48;2;19;78;73m ▸ apps         [0m [1;38;2;240;246;252mChoose what to install[0m[38;2;139;147;158m · 5 of 10[0m
+
+                  [38;2;63;185;80m◼[0m Steam
+                  [38;2;63;185;80m◼[0m Discord
+                [38;2;44;211;191m▸[0m [38;2;63;185;80m◼[0m [1;38;2;240;246;252mNotepad++[0m
+                  [38;2;63;185;80m◼[0m UniKey
+                  [38;2;63;185;80m◼[0m 7-Zip
+                  [38;2;139;147;158m◻[0m Everything
+                  [38;2;139;147;158m◻[0m VLC
+                  [38;2;139;147;158m◻[0m PowerToys
+                  [38;2;139;147;158m◻[0m Claude Code
+                  [38;2;139;147;158m◻[0m Node.js
+
+                  [38;2;139;147;158mapp default location[0m
+
+ [38;2;139;147;158m↑↓ move · space toggle · a all · d none · enter review · esc back[0m

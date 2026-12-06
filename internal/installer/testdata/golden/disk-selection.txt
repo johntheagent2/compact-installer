@@ -1,0 +1,8 @@
+ [1;38;2;94;234;211;48;2;19;78;73m ▸ disk         [0m [1;38;2;240;246;252mWhere should new apps go?[0m
+
+                [38;2;44;211;191m▸[0m [1;38;2;240;246;252mC:\[0m  Windows   [38;2;139;147;158m120.0 GB free · app default locations[0m
+                  <DISK-D>\  Data      [38;2;139;147;158m500.0 GB free · <DISK-D>\Apps\<app>[0m
+
+                  [38;2;139;147;158mRemovable and network drives are not listed.[0m
+
+ [38;2;139;147;158m↑↓ move · enter choose · esc cancel[0m

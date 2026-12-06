@@ -4,31 +4,33 @@ Reinstall your essential apps after a fresh Windows installation. Select the app
 
 ## Supported out of the box
 
-- **Windows 11 x64:** Intel/AMD PCs with internet access, using the included Windows PowerShell 5.1.
+- **Windows 11 x64:** Intel/AMD PCs with internet access, using one self-contained `compact-installer.exe` (nothing else to install).
 - **Keyboard-driven terminal:** disk selection, app checkboxes, descriptions, destination review, colored statuses, and installation counts.
 - **Destination selection:** C: uses app default directories; other local fixed disks use `Apps\<app name>` for apps marked as supporting custom locations. The picker shows disk labels and free space.
 - **Dry run before installation:** checks package availability, pinned versions and architectures, installed apps, disk availability, and existing destination paths. Shows planned commands and blocks installation when checks fail.
 - **WinGet preparation:** an explicit action can register or repair WinGet when it is missing or unusable.
 - **Repeatable installation:** skips detected installed apps, continues after failures, and offers to retry only failed apps.
 - **Diagnostics:** final failure details and a separate timestamped log for each run.
-- **Editable catalog:** add, remove, reorder, or change app defaults in `apps.json` without editing PowerShell.
+- **Editable catalog:** add, remove, reorder, or change app defaults in `apps.json` without rebuilding.
 
 The current target excludes Windows 10, ARM PCs, offline installation, removable USB installation destinations, and network destinations. App configuration, startup registration, updates, moving existing apps, and restoring settings are outside the current scope. Automated checks use simulated installers; real vendor installation and fresh-Windows setup still need VM validation.
 
 ## Run
 
-1. Extract the complete installer ZIP into a writable folder, such as Downloads or a USB drive. Keep `install.cmd`, `Install.ps1`, `apps.json`, `claude-setup`, and `src` together.
-2. Double-click **install.cmd**.
+1. Extract the complete installer ZIP into a writable folder, such as Downloads or a USB drive. Keep `compact-installer.exe`, `apps.json`, and `claude-setup` together.
+2. Double-click **compact-installer.exe**, or run it from a terminal. The first time, Windows SmartScreen may show "Windows protected your PC" because the exe is not code-signed. Choose **More info**, then **Run anyway**.
 3. Choose a local fixed disk (letter, label, and free space are shown). C: uses app default directories; other disks use `Apps\<app name>`. Discord and PowerToys always use their app defaults. Then use **Up/Down** to move, **Space** to toggle an app, **A** to select all, or **D** to deselect all.
-4. Press **Enter** to review each planned destination, then **Enter** again to dry run. After verification passes, press **I** to install, **C** to change selection, or another key to exit. From the review screen, **Esc** returns to disk selection, where **Esc** cancels.
+4. Press **Enter** to review each planned destination, then **Enter** again to dry run. After the dry run passes, press **I** to install, **C** to change selection, or another key to exit. From the review screen, **Esc** returns to disk selection, where **Esc** cancels.
 5. Approve Windows permission prompts when needed. Check the summary and optionally retry failed apps.
 
-Requires Windows 11 on an Intel/AMD 64-bit PC and working internet. Uses the Windows PowerShell included with Windows; no Node.js or Python installation is needed. Launch normally in your own account; individual app installers request elevation when required.
+`compact-installer.exe --version` prints the version and exits. No other options exist. When started by double-click, the window stays open with "Press any key to exit"; when started from an existing terminal, it exits immediately with its exit code.
+
+Requires Windows 11 on an Intel/AMD 64-bit PC and working internet. No runtime (Go, .NET, Node.js, Python) needs to be installed. Launch normally in your own account; individual app installers request elevation when required. The installer refuses to run with redirected input or output.
 
 ## Workflow
 
 ```text
-Launch install.cmd
+Launch compact-installer.exe
   -> Validate apps.json
   -> Choose disk
   -> Select apps
@@ -43,7 +45,7 @@ Launch install.cmd
        Failures? -> Offer to retry only failed apps
 ```
 
-Changing the selection or disk runs verification again. Dry run queries package metadata and existing installations; it never runs app installers. Installation starts only after a successful dry run and your **I** confirmation. If destination validation fails, the tool returns to disk selection. If one installation fails, it continues with the remaining apps.
+Changing the selection or disk runs the dry run again. Dry run queries package metadata and existing installations; it never runs app installers. Installation starts only after a successful dry run and your **I** confirmation. If destination validation fails, the tool returns to disk selection. If one installation fails, it continues with the remaining apps.
 
 ## Included apps
 
@@ -72,15 +74,15 @@ Disk selection applies to new app installations, not moving existing apps, app d
 
 The terminal lists installed, skipped, and failed apps. Failed app names, exit codes, and captured error output appear at the end. Retrying runs only the failed apps and updates the summary; earlier errors remain in the same log.
 
-Each run writes a separate UTF-8 file in `logs` beside the launcher, for example `logs/install-20261115-210000-123-a1b2c3d4.log`. The summary shows its full path. Logs are retained until you delete them. Exit code `0` means completion without unresolved failures or cancellation before installation; `1` means unresolved failures or a fatal setup error. The launcher pauses so double-click users can read the results.
+Each run writes a separate UTF-8 file in `logs` beside the exe, for example `logs/install-20261115-210000-123-a1b2c3d4.log`. The summary shows its full path. Logs are retained until you delete them. Exit code `0` means completion without unresolved failures or cancellation before installation; `1` means unresolved failures or a fatal setup error. Double-click users see "Press any key to exit" so they can read the results.
 
 The tool does not request an automatic restart. When WinGet reports that a restart is needed to finish an installation, the summary says so.
 
 ## WinGet preparation
 
-After you confirm the app selection, the installer checks for WinGet 1.9 or newer. If unavailable and you explicitly choose **P: Prepare WinGet and retry**, it attempts App Installer registration, then Microsoft's documented repair route using `Microsoft.WinGet.Client` from PowerShell Gallery in current-user scope. This can also install the NuGet package provider. Failed setup stops the run and gives a recovery message. The main installer stays in your account's context.
+After you confirm the app selection, the installer checks for WinGet 1.9 or newer. If unavailable and you explicitly choose **P: Prepare WinGet and retry**, it attempts App Installer registration, then Microsoft's documented repair route using `Microsoft.WinGet.Client` from PowerShell Gallery in current-user scope. This can also install the NuGet package provider. Preparation runs Windows PowerShell commands (the only step that needs PowerShell, because those commands exist only there). Failed setup stops the run and gives a recovery message with the App Installer link. The main installer stays in your account's context.
 
-Confirming installation accepts the selected packages' license agreements and the WinGet source terms. Downloads come through the `winget` source; hash verification stays enabled. `install.cmd` applies PowerShell's execution-policy bypass only to its child process, without changing the machine's saved execution policy.
+Confirming installation accepts the selected packages' license agreements and the WinGet source terms. Downloads come through the `winget` source; hash verification stays enabled.
 
 UniKey uses version **4.6.230919**, the official x64 build. Its newer **4.6.250531** build targets ARM64. Update its entry in `apps.json` if UniKey publishes a newer x64 version.
 
@@ -88,31 +90,34 @@ References: [WinGet installation and registration](https://learn.microsoft.com/e
 
 ## Development
 
-Run tests from Windows PowerShell 5.1 using Pester 3.4 or 4.x (the Claude setup tests use compiled fake `claude` and `npx` programs as well):
+Requires the Go toolchain (see `go.mod`). Run the checks and tests:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test.ps1
+go vet ./...
+go test ./...
 ```
 
-The runner checks PowerShell syntax and executes tests using a compiled fake WinGet process and mocked Windows prerequisite commands. It never installs the catalog apps. This checks command arguments, exit-code handling, skipping, continuation, retries, failure summaries, logs, and bootstrap failures. Live app installs and fresh-Windows bootstrap still need validation in a disposable Windows 11 VM.
+Tests run the installer entry point with a fake environment (scripted keys, a fake command runner, fake disks and OS facts, real temporary folders) and compare screen snapshots in `internal/installer/testdata/golden`; refresh them with `go test ./internal/installer -update` and review the diff. Other tests build fake `winget`, `claude`, and `npx` programs from `testdata/fakes` and check the real command runner against them, and run the export program on a temporary `.claude` folder. No test installs the catalog apps. Live app installs, a real WinGet repair, and fresh-Windows startup still need validation in a disposable Windows 11 VM.
 
 Build a portable distribution:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\Build.ps1
+go run ./cmd/build -version v1.0.0
 ```
 
-Output: `dist/compact-installer.zip`, which includes the `claude-setup` folder. No logs, tests, Git files, or saved selections are included.
+Output: `dist/compact-installer.zip` containing `compact-installer.exe` (windows/amd64, version stamped in), `apps.json`, `claude-setup/`, and this README. No logs, tests, or Git files are included. The export program below is for maintainers and is not in the ZIP.
+
+CI (`.github/workflows/tests.yml`) runs `go vet` and `go test ./...` on `windows-latest` for every push and pull request. Pushing a tag that starts with `v` also builds the ZIP with that tag as the version and attaches it to a GitHub Release.
 
 ## JSON catalog and dry run
 
-Edit apps.json beside install.cmd. schemaVersion is 1; apps is an ordered nonempty array. Required fields: name (a valid Windows folder name), id (WinGet package ID), description, selectedByDefault (boolean), supportsCustomLocation (boolean). Optional version, architecture (x64/x86/neutral), and notes may be omitted or null. Omit version for the current compatible release. Duplicate IDs/names and invalid fields stop execution. Changes load on the next run; selections are never saved.
+Edit apps.json beside compact-installer.exe. schemaVersion is 1; apps is an ordered nonempty array. Required fields: name (a valid Windows folder name), id (WinGet package ID), description, selectedByDefault (boolean), supportsCustomLocation (boolean). Optional version, architecture (x64/x86/neutral), and notes may be omitted or null. Omit version for the current compatible release. Duplicate IDs/names and invalid fields stop execution. Changes load on the next run; selections are never saved.
 
-Dry run checks package versions/architectures, installed apps, disk availability, and existing paths; logs planned commands; and blocks installation if verification fails. It creates no app folders or write-test files. It writes a diagnostic log, and WinGet queries may update source caches and their own logs. Destination write checks happen before installation. Real vendor behavior still requires actual install validation.
+Dry run checks package versions/architectures, installed apps, disk availability, and existing paths; logs planned commands; and blocks installation if any check fails. It creates no app folders or write-test files. It writes a diagnostic log, and WinGet queries may update source caches and their own logs. Destination write checks happen before installation. Real vendor behavior still requires actual install validation.
 
 ## Add another app
 
-You can extend the bundled list by editing **apps.json**; no PowerShell changes are required. The app must be available in the WinGet community source used by this installer.
+You can extend the bundled list by editing **apps.json**; no code changes are required. The app must be available in the WinGet community source used by this installer.
 
 1. Find the app's exact package ID using WinGet:
 
@@ -126,7 +131,7 @@ You can extend the bundled list by editing **apps.json**; no PowerShell changes 
    winget show --id Publisher.Package --exact --source winget
    ```
 
-3. Open `apps.json` beside `install.cmd` and add an object inside the existing `apps` array. This is a template: replace the example name and ID with the app you verified.
+3. Open `apps.json` beside `compact-installer.exe` and add an object inside the existing `apps` array. This is a template: replace the example name and ID with the app you verified.
 
    ```json
    {
@@ -139,7 +144,7 @@ You can extend the bundled list by editing **apps.json**; no PowerShell changes 
    ```
 
 4. Put a comma between adjacent app objects. Keep `schemaVersion` set to `1`. JSON requires double quotes, lowercase `true`/`false`, no comments, and no trailing commas.
-5. Save the file and restart `install.cmd`. The new app appears in the same position as its object in the array. Select it and run **Dry run** to check its package and planned installation before proceeding.
+5. Save the file and restart `compact-installer.exe`. The new app appears in the same position as its object in the array. Select it and run **Dry run** to check its package and planned installation before proceeding.
 
 ### Catalog fields
 
@@ -158,7 +163,7 @@ Start with `supportsCustomLocation: false` for a new app. Set it to `true` only 
 
 To pin a release or architecture, add fields such as `"version": "1.2.3"` and `"architecture": "x64"` using values verified for that package. These fields are independent; pinning a version does not automatically force x64. The overall tool still targets Windows 11 Intel/AMD PCs.
 
-Remove an app by deleting its object, or reorder objects to change display order. Edits affect future runs; removing an entry does not uninstall an app. If editing the source project for distribution, run `scripts\Build.ps1` afterward to include the updated catalog in the ZIP. Editing an already extracted copy takes effect on its next launch without rebuilding.
+Remove an app by deleting its object, or reorder objects to change display order. Edits affect future runs; removing an entry does not uninstall an app. If editing the source project for distribution, run `go run ./cmd/build` afterward to include the updated catalog in the ZIP. Editing an already extracted copy takes effect on its next launch without rebuilding.
 
 ## Claude Code and the Claude setup
 
@@ -185,11 +190,11 @@ The dry run lists the files to write, the files to back up, the plugins, and the
 The `claude-setup` folder is a snapshot committed to the repo. To refresh it from your own machine:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\Export-ClaudeSetup.ps1
+go run ./cmd/export-claude-setup
 git diff -- claude-setup
 ```
 
-The export reads `%USERPROFILE%\.claude` and `%USERPROFILE%\.agents\.skill-lock.json` (override with `-SourceClaudeDir`, `-SkillLockPath`, `-SourceProfile`, `-SetupDir`). It copies only an allowlist (`CLAUDE.md`, `settings.json`, `statusline.js`, `agents\*.md`), removes the `hooks` block, replaces your profile path (backslash, escaped backslash, and forward slash forms) with `{{USERPROFILE}}`-style placeholders, writes `plugins.json` from your enabled plugins and known marketplaces, and builds `skills.json` from the skills lock file (grouped by skill source, all selected by default, descriptions copied from each skill's `SKILL.md`). Account-synced skills are excluded. If anything it would write looks like a credential (API keys, tokens, sign-in data), it fails and writes nothing. Review the diff before committing.
+The export reads `%USERPROFILE%\.claude` and `%USERPROFILE%\.agents\.skill-lock.json` (override with `-SourceClaudeDir`, `-SkillLockPath`, `-SourceProfile`, `-SetupDir`; the output folder defaults to `claude-setup` beside the nearest `go.mod` above the current folder). It copies only an allowlist (`CLAUDE.md`, `settings.json`, `statusline.js`, `agents\*.md`), removes the `hooks` block, replaces your profile path (backslash, escaped backslash, and forward slash forms) with `{{USERPROFILE}}`-style placeholders, writes `plugins.json` from your enabled plugins and known marketplaces, and builds `skills.json` from the skills lock file (grouped by skill source, all selected by default, descriptions copied from each skill's `SKILL.md`). Account-synced skills are excluded. If anything it would write looks like a credential (API keys, tokens, sign-in data), it fails and writes nothing. Review the diff before committing.
 
 ### Editing the skill catalog
 

@@ -1,0 +1,22 @@
+ [1;38;2;13;17;23;48;2;44;211;191m compact-installer [0m [38;2;139;147;158mv1.2.3 · Windows 11 x64[0m
+
+ [38;2;139;147;158;48;2;32;38;44m ✔ disk         [0m C:\  Windows
+ [38;2;139;147;158;48;2;32;38;44m ✔ apps         [0m Steam
+ [38;2;139;147;158;48;2;32;38;44m ✔ review       [0m 1 app
+ [1;38;2;13;17;23;48;2;210;153;34m ! winget       [0m [38;2;210;153;34mWinGet 1.9 or newer was not found[0m
+
+                  The installer can register Microsoft App Installer,
+                  then repair WinGet for your account only.
+
+ [38;2;44;211;191mp[0m [38;2;139;147;158mprepare WinGet and retry[0m[38;2;139;147;158m · [0m[38;2;139;147;158many other key change selection[0m
+ [38;2;139;147;158;48;2;32;38;44m ✔ winget       [0m [38;2;63;185;80m✔[0m WinGet 1.29.380 ready
+ [1;38;2;13;17;23;48;2;44;211;191m ✔ dry run      [0m [38;2;63;185;80mpassed[0m[38;2;139;147;158m · 1 to install, 0 to skip[0m
+
+                  [38;2;63;185;80m✔[0m Steam  [38;2;139;147;158mapp default location[0m
+
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log
+
+ [38;2;44;211;191mi[0m [38;2;139;147;158minstall[0m[38;2;139;147;158m · [0m[38;2;44;211;191mc[0m [38;2;139;147;158mchange selection[0m[38;2;139;147;158m · [0m[38;2;139;147;158many other key exit[0m
+
+                  [38;2;139;147;158mNo installations were requested.[0m
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log

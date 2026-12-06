@@ -1,0 +1,5 @@
+ [1;38;2;13;17;23;48;2;44;211;191m compact-installer [0m [38;2;139;147;158mv1.2.3 · Windows 11 x64[0m
+
+
+                  [38;2;139;147;158mNo installations were requested.[0m
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log

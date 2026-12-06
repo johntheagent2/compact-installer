@@ -1,0 +1,26 @@
+  compact-installer  v1.2.3 · Windows 11 x64
+
+  ✔ disk          C:\  Windows
+  ✔ apps          Steam, Discord, 7-Zip
+  ✔ review        3 apps
+  ✔ dry run       passed · 2 to install, 1 to skip
+
+                  ✔ Steam    app default location
+                  ↷ Discord  already installed, will skip
+                  ✔ 7-Zip    app default location
+
+                  log <EXE>\logs\install-<STAMP>.log
+
+ i install · c change selection · any other key exit
+
+  ▸ install      
+                  ✔ Steam    installed · 1m 02s
+                  ↷ Discord  already installed
+                  ✘ 7-Zip    failed · 0x8A150008
+  ✘ failed        7-Zip (7zip.7zip)
+                  exit 0x8A150008
+                  Download failed: connection lost.
+  ▸ retry         Retry failed apps? (y/N)
+
+  ✔ done          1 installed · 1 skipped · 1 failed · 1m 10s
+                  log <EXE>\logs\install-<STAMP>.log
