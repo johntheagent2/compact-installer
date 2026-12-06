@@ -88,8 +88,19 @@ type Plan struct {
 	Skills  []PlannedSkills
 }
 
-// Warning is a problem that does not stop the run.
-type Warning struct{ Message, Detail string }
+// Warning is a problem that does not stop the run. Plugin (a plugin name), Marketplace (a plugin
+// source whose plugins are all affected) or Skills (a skill source) say which item it is about,
+// and Reason is the short text for the screen.
+type Warning struct {
+	Message, Detail             string
+	Plugin, Marketplace, Skills string
+	Reason                      string
+}
+
+// BackupDir is the folder Apply backs overwritten files up to.
+func BackupDir(claudeDir string, now time.Time) string {
+	return filepath.Join(claudeDir, "backups", "compact-installer-"+now.Format("20060102-150405")+fmt.Sprintf("-%03d", now.Nanosecond()/1e6))
+}
 
 var (
 	sourceGitHub = regexp.MustCompile(`(?i)^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -327,7 +338,7 @@ func Apply(setupDir, targetProfile string, catalog []*SkillSource, run runner.Ru
 	if err != nil {
 		return nil, err
 	}
-	backupRoot := filepath.Join(claudeDir, "backups", "compact-installer-"+now.Format("20060102-150405")+fmt.Sprintf("-%03d", now.Nanosecond()/1e6))
+	backupRoot := BackupDir(claudeDir, now)
 	for _, f := range plan.Files {
 		if !f.Exists {
 			continue
@@ -365,7 +376,7 @@ func Apply(setupDir, targetProfile string, catalog []*SkillSource, run runner.Ru
 	for _, p := range plan.Plugins {
 		notFound := func() {
 			claudeMissing = true
-			warnings = append(warnings, Warning{Message: "Plugin " + p.Name + " not installed: claude was not found."})
+			warnings = append(warnings, Warning{Message: "Plugin " + p.Name + " not installed: claude was not found.", Plugin: p.Name, Reason: "claude not found"})
 		}
 		if claudeMissing {
 			notFound()
@@ -379,7 +390,7 @@ func Apply(setupDir, targetProfile string, catalog []*SkillSource, run runner.Ru
 			}
 			added[p.Source] = res.ExitCode == 0
 			if res.ExitCode != 0 {
-				warnings = append(warnings, Warning{fmt.Sprintf("Plugin marketplace %s could not be added (exit %d).", p.Source, res.ExitCode), res.Output})
+				warnings = append(warnings, Warning{Message: fmt.Sprintf("Plugin marketplace %s could not be added (exit %d).", p.Source, res.ExitCode), Detail: res.Output, Marketplace: p.Source, Reason: fmt.Sprintf("marketplace %s could not be added · exit %d", p.Source, res.ExitCode)})
 			}
 		}
 		if !added[p.Source] {
@@ -391,7 +402,7 @@ func Apply(setupDir, targetProfile string, catalog []*SkillSource, run runner.Ru
 			continue
 		}
 		if res.ExitCode != 0 {
-			warnings = append(warnings, Warning{fmt.Sprintf("Plugin %s could not be installed (exit %d).", p.Name, res.ExitCode), res.Output})
+			warnings = append(warnings, Warning{Message: fmt.Sprintf("Plugin %s could not be installed (exit %d).", p.Name, res.ExitCode), Detail: res.Output, Plugin: p.Name, Reason: fmt.Sprintf("could not be installed · exit %d", res.ExitCode)})
 		}
 	}
 	telemetryOff := []string{"DO_NOT_TRACK=1", "DISABLE_TELEMETRY=1"}
@@ -399,7 +410,7 @@ func Apply(setupDir, targetProfile string, catalog []*SkillSource, run runner.Ru
 	for _, g := range plan.Skills {
 		notFound := func() {
 			npxMissing = true
-			warnings = append(warnings, Warning{Message: "Skills from " + g.Source + " not installed: npx was not found."})
+			warnings = append(warnings, Warning{Message: "Skills from " + g.Source + " not installed: npx was not found.", Skills: g.Source, Reason: "npx not found"})
 		}
 		if npxMissing {
 			notFound()
@@ -413,7 +424,7 @@ func Apply(setupDir, targetProfile string, catalog []*SkillSource, run runner.Ru
 			continue
 		}
 		if res.ExitCode != 0 {
-			warnings = append(warnings, Warning{fmt.Sprintf("Skills from %s could not be installed (exit %d).", g.Source, res.ExitCode), res.Output})
+			warnings = append(warnings, Warning{Message: fmt.Sprintf("Skills from %s could not be installed (exit %d).", g.Source, res.ExitCode), Detail: res.Output, Skills: g.Source, Reason: fmt.Sprintf("could not be installed · exit %d", res.ExitCode)})
 		}
 	}
 	return warnings, nil

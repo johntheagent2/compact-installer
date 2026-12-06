@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,10 +15,13 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/exp/teatest"
+	"github.com/muesli/termenv"
 
 	"github.com/johntheagent2/compact-installer/internal/installer"
 	"github.com/johntheagent2/compact-installer/internal/runner"
+	"github.com/johntheagent2/compact-installer/internal/ui"
 )
 
 // teatest registers the -update flag; it also rewrites our golden snapshots.
@@ -97,18 +101,28 @@ func (w *scripted) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (w *scripted) View() string { return w.inner.View() }
 
 type testTerminal struct {
-	t       *testing.T
-	out     *bytes.Buffer
-	script  *keyScript
-	Screens []string // the final view of every screen
-	Frames  []string // every intermediate view too
-	Steps   []string // the label of every live step, in order
+	t        *testing.T
+	out      *bytes.Buffer
+	script   *keyScript
+	width    int
+	height   int
+	renderer *lipgloss.Renderer
+	h        *harness
+	Screens  []string         // the final view of every screen
+	Lives    []string         // the view of every screen just before the key that finished it
+	Frames   []string         // every intermediate view too
+	Steps    []installer.Live // every live step, in order
 }
 
-// RunStep completes the step synchronously; the live area is a real-terminal concern.
-func (tt *testTerminal) RunStep(label string, work func()) error {
-	tt.Steps = append(tt.Steps, label)
+func (tt *testTerminal) Size() (int, int)             { return tt.width, tt.height }
+func (tt *testTerminal) Renderer() *lipgloss.Renderer { return tt.renderer }
+
+// RunStep completes the step synchronously; the live area is a real-terminal concern. The
+// scripted clock moves on by the time the test says this step takes.
+func (tt *testTerminal) RunStep(live installer.Live, work func()) error {
+	tt.Steps = append(tt.Steps, live)
 	work()
+	tt.h.now = tt.h.now.Add(tt.h.steps[live.Label+"|"+live.Detail])
 	return nil
 }
 
@@ -116,16 +130,19 @@ var errScriptExhausted = errors.New("the key script ran out before the installer
 
 func (tt *testTerminal) RunScreen(m tea.Model) (tea.Model, error) {
 	w := &scripted{inner: m, script: tt.script, frames: []string{m.View()}}
-	tm := teatest.NewTestModel(tt.t, w, teatest.WithInitialTermSize(100, 60))
+	tm := teatest.NewTestModel(tt.t, w, teatest.WithInitialTermSize(tt.width, tt.height))
 	tm.WaitFinished(tt.t, teatest.WithFinalTimeout(10*time.Second))
 	final := tm.FinalModel(tt.t, teatest.WithFinalTimeout(10*time.Second)).(*scripted)
 	if final.ended {
 		return nil, errScriptExhausted
 	}
 	tt.Frames = append(tt.Frames, final.frames...)
+	tt.Lives = append(tt.Lives, final.frames[max(len(final.frames)-2, 0)])
 	view := final.inner.View()
 	tt.Screens = append(tt.Screens, view)
-	fmt.Fprintln(tt.out, strings.TrimRight(view, "\n"))
+	if view != "" {
+		fmt.Fprintln(tt.out, strings.TrimRight(view, "\n"))
+	}
 	return final.inner, nil
 }
 
@@ -239,6 +256,9 @@ type harness struct {
 	runner   *fakeRunner
 	sys      *fakeSystem
 	now      time.Time
+	width    int // window size of the fake terminal
+	height   int
+	steps    map[string]time.Duration // how long a live step ("label|detail") takes on the scripted clock
 	args     []string
 	override runner.Runner // replaces the fake runner (seam 2 tests)
 }
@@ -260,7 +280,12 @@ func mustWrite(t *testing.T, path, content string) {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	root := t.TempDir()
+	// A short root keeps paths short, so no snapshot line is cut differently on another machine.
+	root, err := os.MkdirTemp("", "ci")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
 	h := &harness{
 		t:       t,
 		exeDir:  filepath.Join(root, "exe"),
@@ -269,6 +294,8 @@ func newHarness(t *testing.T) *harness {
 		out:     &bytes.Buffer{},
 		runner:  &fakeRunner{},
 		now:     time.Date(2026, 11, 15, 21, 0, 0, 123_000_000, time.UTC),
+		width:   wideWidth,
+		height:  40,
 	}
 	for _, d := range []string{h.exeDir, h.profile, h.diskD} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -311,10 +338,27 @@ func (h *harness) writeSetup() {
 	 { "source": "acme/three", "skills": [ { "name": "u1", "description": "D5", "selected": true } ] } ] }`)
 }
 
+const (
+	wideWidth   = 200
+	narrowWidth = 72
+)
+
+// narrow makes the fake terminal 72 columns wide.
+func (h *harness) narrow() *harness { h.width = narrowWidth; return h }
+
+// fakeRenderer always renders 24-bit colour on a dark background, so snapshots are the same
+// everywhere.
+func fakeRenderer() *lipgloss.Renderer {
+	r := lipgloss.NewRenderer(io.Discard)
+	r.SetColorProfile(termenv.TrueColor)
+	r.SetHasDarkBackground(true)
+	return r
+}
+
 // run executes the installer with the scripted keys and returns its exit code.
 func (h *harness) run(keys ...string) int {
 	h.t.Helper()
-	h.term = &testTerminal{t: h.t, out: h.out, script: &keyScript{keys: keys}}
+	h.term = &testTerminal{t: h.t, out: h.out, script: &keyScript{keys: keys}, width: h.width, height: h.height, renderer: fakeRenderer(), h: h}
 	return installer.Run(installer.Env{
 		Args:       h.args,
 		Version:    "1.2.3",
@@ -326,6 +370,21 @@ func (h *harness) run(keys ...string) int {
 		ProfileDir: h.profile,
 		Now:        func() time.Time { return h.now },
 	})
+}
+
+// lastLive is the last screen the user saw before it was answered.
+func (h *harness) lastLive() string { return h.term.Lives[len(h.term.Lives)-1] }
+
+// live finds the first screen view containing text.
+func (h *harness) live(text string) string {
+	h.t.Helper()
+	for _, l := range h.term.Lives {
+		if strings.Contains(ui.Strip(l), text) {
+			return l
+		}
+	}
+	h.t.Fatalf("no screen showed %q:\n%s", text, strings.Join(h.term.Lives, "\n----\n"))
+	return ""
 }
 
 func (h *harness) leftover() []string { return h.term.script.keys }
@@ -348,10 +407,13 @@ func (h *harness) log() string {
 	return string(data)
 }
 
-func (h *harness) screen() string { return h.out.String() }
+// screen is everything the user saw, without colour codes. raw keeps them.
+func (h *harness) screen() string { return ui.Strip(h.out.String()) }
+func (h *harness) raw() string    { return h.out.String() }
 
 func (h *harness) mustContain(where, text string) {
 	h.t.Helper()
+	where = ui.Strip(where)
 	if !strings.Contains(where, text) {
 		h.t.Fatalf("expected to find %q in:\n%s", text, where)
 	}
@@ -359,6 +421,7 @@ func (h *harness) mustContain(where, text string) {
 
 func (h *harness) mustNotContain(where, text string) {
 	h.t.Helper()
+	where = ui.Strip(where)
 	if strings.Contains(where, text) {
 		h.t.Fatalf("did not expect %q in:\n%s", text, where)
 	}
@@ -469,6 +532,7 @@ func (f *fakeRunner) callsTo(path string) []call {
 
 func (h *harness) mustMatch(where, pattern string) {
 	h.t.Helper()
+	where = ui.Strip(where)
 	if !regexp.MustCompile(pattern).MatchString(where) {
 		h.t.Fatalf("expected to match %q in: %s", pattern, where)
 	}

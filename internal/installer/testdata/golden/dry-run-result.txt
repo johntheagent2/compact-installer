@@ -1,17 +1,19 @@
-DRY RUN - no app installers will run.
-Checking Steam...
-Steam: PASS - <DISK-D>\Apps\Steam
-winget install --id "Valve.Steam" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --location "<DISK-D>\Apps\Steam"
-Checking Discord...
-Discord: PASS - already installed; will skip.
-Checking Notepad++...
-Notepad++: PASS - <DISK-D>\Apps\Notepad++
-winget install --id "Notepad++.Notepad++" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --location "<DISK-D>\Apps\Notepad++"
-Checking UniKey...
-UniKey: PASS - <DISK-D>\Apps\UniKey
-winget install --id "UniKey.UniKey" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --version "4.6.230919" --architecture x64 --location "<DISK-D>\Apps\UniKey"
-Checking 7-Zip...
-7-Zip: PASS - <DISK-D>\Apps\7-Zip
-winget install --id "7zip.7zip" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --location "<DISK-D>\Apps\7-Zip"
-Dry run log: <EXE>\logs\install-<STAMP>.log
-Dry run passed. I: Install | C: Change selection | Any other key: Exit
+ [1;38;2;13;17;23;48;2;44;211;191m compact-installer [0m [38;2;139;147;158mv1.2.3 · Windows 11 x64[0m
+
+ [38;2;139;147;158;48;2;32;38;44m ✔ disk         [0m <DISK-D>\  Data
+ [38;2;139;147;158;48;2;32;38;44m ✔ apps         [0m Steam, Discord, Notepad++, UniKey, 7-Zip
+ [38;2;139;147;158;48;2;32;38;44m ✔ review       [0m 5 apps
+ [1;38;2;13;17;23;48;2;44;211;191m ✔ dry run      [0m [38;2;63;185;80mpassed[0m[38;2;139;147;158m · 4 to install, 1 to skip[0m
+
+                  [38;2;63;185;80m✔[0m Steam      <DISK-D>\Apps\Steam
+                  [38;2;210;153;34m↷[0m Discord    [38;2;139;147;158malready installed, will skip[0m
+                  [38;2;63;185;80m✔[0m Notepad++  <DISK-D>\Apps\Notepad++
+                  [38;2;63;185;80m✔[0m UniKey     <DISK-D>\Apps\UniKey[38;2;139;147;158m · 4.6.230919 x64[0m
+                  [38;2;63;185;80m✔[0m 7-Zip      <DISK-D>\Apps\7-Zip
+
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log
+
+ [38;2;44;211;191mi[0m [38;2;139;147;158minstall[0m[38;2;139;147;158m · [0m[38;2;44;211;191mc[0m [38;2;139;147;158mchange selection[0m[38;2;139;147;158m · [0m[38;2;139;147;158many other key exit[0m
+
+                  [38;2;139;147;158mNo installations were requested.[0m
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log

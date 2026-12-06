@@ -3,6 +3,7 @@ package installer_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ func TestDryRunResultScreen(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.golden("dry-run-result", section(h.screen(), "DRY RUN", "Cancelled."))
+	h.golden("dry-run-result", h.raw())
 }
 
 func TestDryRunChecksPinnedPackageWithoutRunningAnInstaller(t *testing.T) {
@@ -31,7 +32,9 @@ func TestDryRunChecksPinnedPackageWithoutRunningAnInstaller(t *testing.T) {
 	log := h.log()
 	h.mustContain(log, `winget install --id "UniKey.UniKey" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity --version "4.6.230919" --architecture x64`)
 	h.mustContain(log, "UniKey: PASS - App default location")
-	h.mustContain(h.screen(), "Dry run passed. I: Install | C: Change selection | Any other key: Exit")
+	h.mustMatch(h.screen(), `✔ UniKey\s+app default location · 4\.6\.230919 x64`)
+	h.mustMatch(h.screen(), `✔ dry run\s+passed · 1 to install, 0 to skip`)
+	h.mustContain(h.screen(), "i install · c change selection · any other key exit")
 }
 
 func TestDryRunNeverCreatesFoldersOrProbeFiles(t *testing.T) {
@@ -49,23 +52,24 @@ func TestMissingPackageFailsTheDryRunAndBlocksInstallation(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain(h.screen(), "Steam: FAILED - Package check failed: 0x8A150014. Package unavailable")
-	h.mustContain(h.screen(), "Dry run failed. Installation blocked. Press a key to change selection.")
-	h.mustNotContain(h.screen(), "Dry run passed")
+	h.mustContain(h.log(), "Steam: FAILED - Package check failed: 0x8A150014. Package unavailable")
+	h.mustMatch(h.screen(), `✘ Steam\s+package not found\n\s+check apps\.json`)
+	h.mustMatch(h.screen(), `✘ dry run\s+1 problem · installation blocked`)
+	h.mustContain(h.screen(), "any key change selection")
+	h.mustNotContain(h.screen(), "passed")
 	if got := h.runner.installs(); len(got) != 0 {
 		t.Fatalf("installs = %v", got)
 	}
 	// The key press returns to the disk screen.
-	if last := h.term.Screens[len(h.term.Screens)-1]; !strings.Contains(last, "STEP 1 / 3") {
-		t.Fatalf("last screen:\n%s", last)
-	}
+	h.mustContain(h.lastLive(), "Where should new apps go?")
 }
 
 func TestInstalledAppCheckErrorFailsTheDryRun(t *testing.T) {
 	h := newHarness(t)
 	h.runner.always("list --id Valve.Steam", runner.Result{ExitCode: hresult(0x8A150045), Output: "Cannot open package source."})
 	h.run(flow(pickC, pick(appSteam), "x", "esc")...)
-	h.mustContain(h.screen(), "Steam: FAILED - Installed-app check failed: Cannot open package source.")
+	h.mustContain(h.log(), "Steam: FAILED - Installed-app check failed: Cannot open package source.")
+	h.mustMatch(h.screen(), `✘ Steam\s+installed-app check failed\n\s+Cannot open package source\.`)
 }
 
 func TestAlreadyInstalledAppsPassAndAreSkipped(t *testing.T) {
@@ -75,11 +79,13 @@ func TestAlreadyInstalledAppsPassAndAreSkipped(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain(h.screen(), "Steam: PASS - already installed; will skip.")
+	h.mustContain(h.log(), "Steam: PASS - already installed; will skip.")
+	h.mustMatch(h.screen(), `↷ Steam\s+already installed, will skip`)
 	for _, c := range h.runner.installs() {
 		h.mustNotContain(c, "Valve.Steam")
 	}
-	h.mustMatch(h.screen(), `Steam\s+Skipped\s+Already installed\.`)
+	h.mustMatch(h.screen(), `↷ Steam\s+already installed\n`)
+	h.mustContain(h.log(), "Steam: Skipped. Already installed.")
 }
 
 func TestDryRunFailsWhenTheSelectedDiskDisappears(t *testing.T) {
@@ -89,7 +95,8 @@ func TestDryRunFailsWhenTheSelectedDiskDisappears(t *testing.T) {
 		return runner.Result{Output: "v1.29.380"}
 	})
 	h.run(flow(pickD, pick(appSteam), "x", "x")...)
-	h.mustContain(h.screen(), "FAILED: Selected disk is unavailable.")
+	h.mustContain(h.log(), "FAILED: Selected disk is unavailable.")
+	h.mustMatch(h.screen(), `✘ Disk\s+`+regexp.QuoteMeta(h.diskD)+` is unavailable`)
 	if got := h.runner.installs(); len(got) != 0 {
 		t.Fatalf("installs = %v", got)
 	}
@@ -101,7 +108,8 @@ func TestDryRunFailsWhenACustomDestinationFolderAlreadyExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.run(flow(pickD, pick(appSteam), "x", "esc")...)
-	h.mustContain(h.screen(), "Steam: FAILED - Destination already exists: "+h.diskD+`Apps\Steam`)
+	h.mustContain(h.log(), "Steam: FAILED - Destination already exists: "+h.diskD+`Apps\Steam`)
+	h.mustMatch(h.screen(), `✘ Steam\s+destination already exists\n\s+`+regexp.QuoteMeta(h.diskD+`Apps\Steam`))
 	if got := h.runner.installs(); len(got) != 0 {
 		t.Fatalf("installs = %v", got)
 	}
@@ -111,7 +119,8 @@ func TestDryRunFailsWhenAParentOfTheDestinationIsAFile(t *testing.T) {
 	h := newHarness(t)
 	mustWrite(t, filepath.Join(h.diskD, "Apps"), "not a folder")
 	h.run(flow(pickD, pick(appSteam), "x", "esc")...)
-	h.mustContain(h.screen(), "Steam: FAILED - Destination parent is not a folder: "+h.diskD+"Apps")
+	h.mustContain(h.log(), "Steam: FAILED - Destination parent is not a folder: "+h.diskD+"Apps")
+	h.mustMatch(h.screen(), `✘ Steam\s+destination parent is not a folder\n\s+`+regexp.QuoteMeta(h.diskD+"Apps"))
 }
 
 func TestChangingTheSelectionAlwaysRunsTheDryRunAgain(t *testing.T) {
@@ -171,8 +180,9 @@ func TestDryRunFailsOnABrokenClaudeSetup(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d\n%s", code, h.screen())
 			}
-			h.mustContain(h.screen(), "Claude setup: FAILED - ")
-			h.mustContain(h.screen(), "Installation blocked")
+			h.mustContain(h.log(), "Claude setup: FAILED - ")
+			h.mustMatch(h.screen(), `✘ Claude setup\s+setup is invalid`)
+			h.mustContain(h.screen(), "installation blocked")
 			if got := h.runner.installs(); len(got) != 0 {
 				t.Fatalf("installs = %v", got)
 			}
@@ -185,7 +195,7 @@ func TestDryRunIgnoresTheClaudeSetupWhenClaudeCodeIsNotSelected(t *testing.T) {
 	os.RemoveAll(h.setupDir())
 	h.run(flow(pickC, pick(appSteam), "x")...)
 	h.mustNotContain(h.screen(), "Claude setup")
-	h.mustContain(h.screen(), "Dry run passed")
+	h.mustMatch(h.screen(), `✔ dry run\s+passed`)
 }
 
 func TestNodeIsAddedForClaudeCodeWhenWinGetDoesNotFindIt(t *testing.T) {
@@ -199,8 +209,8 @@ func TestNodeIsAddedForClaudeCodeWhenWinGetDoesNotFindIt(t *testing.T) {
 	if got := strings.Join(ids, ","); got != "Valve.Steam,OpenJS.NodeJS.LTS,Anthropic.ClaudeCode" {
 		t.Fatalf("install order = %s", got)
 	}
-	h.mustContain(h.screen(), "Node.js added for Claude Code.")
-	h.mustContain(h.screen(), "Node.js: App default location - added for Claude Code unless already installed")
+	h.mustContain(h.log(), "Node.js added for Claude Code.")
+	h.mustMatch(h.live("Ready for a dry run"), `Node\.js\s+app default location · added for Claude Code`)
 }
 
 func TestNodeIsNotAddedWhenWinGetFindsItInstalled(t *testing.T) {
@@ -210,7 +220,7 @@ func TestNodeIsNotAddedWhenWinGetFindsItInstalled(t *testing.T) {
 	if got := h.runner.installs(); len(got) != 1 || !strings.Contains(got[0], "Anthropic.ClaudeCode") {
 		t.Fatalf("installs = %v", got)
 	}
-	h.mustNotContain(h.screen(), "added for Claude Code.")
+	h.mustNotContain(h.log(), "added for Claude Code.")
 }
 
 func TestNodeIsNotAddedTwiceWhenTheUserSelectedIt(t *testing.T) {
@@ -223,7 +233,8 @@ func TestNodeIsNotAddedTwiceWhenTheUserSelectedIt(t *testing.T) {
 	if got := strings.Join(ids, ","); got != "Anthropic.ClaudeCode,OpenJS.NodeJS.LTS" {
 		t.Fatalf("install order = %s", got)
 	}
-	h.mustNotContain(h.screen(), "added for Claude Code.")
+	h.mustNotContain(h.log(), "added for Claude Code.")
+	h.mustNotContain(h.live("Ready for a dry run"), "added for")
 }
 
 func TestFailedInstalledCheckWhileAddingRequiredAppsReturnsWithTheError(t *testing.T) {

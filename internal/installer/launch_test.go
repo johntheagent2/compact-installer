@@ -99,7 +99,7 @@ func TestDoubleClickRunWaitsForAKeyAfterTheSummary(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain(h.screen(), "Press any key to exit")
+	h.mustContain(h.screen(), "press any key to exit")
 	if left := h.leftover(); len(left) != 0 {
 		t.Fatalf("the exit key was not consumed: %v", left)
 	}
@@ -109,7 +109,7 @@ func TestTerminalLaunchExitsWithoutWaiting(t *testing.T) {
 	h := newHarness(t)
 	h.sys.ownsConsole = false
 	h.run(flow(pickC, nil, "i")...)
-	h.mustNotContain(h.screen(), "Press any key to exit")
+	h.mustNotContain(h.screen(), "press any key to exit")
 }
 
 func TestMissingOrInvalidAppsJSONIsReportedBeforeAnyScreen(t *testing.T) {

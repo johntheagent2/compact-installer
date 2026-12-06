@@ -23,9 +23,9 @@ func TestFullFlowWithTheRealRunnerAndFakeWinGet(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit %d\n%s", code, h.screen())
 	}
-	h.mustMatch(h.screen(), `Steam\s+Skipped`)
-	h.mustMatch(h.screen(), `Discord\s+Failed`)
-	h.mustMatch(h.screen(), `Notepad\+\+\s+Installed`)
+	h.mustMatch(h.screen(), `↷ Steam\s+already installed`)
+	h.mustMatch(h.screen(), `✘ Discord\s+failed`)
+	h.mustMatch(h.screen(), `✔ Notepad\+\+\s+installed`)
 	log := h.log()
 	// stderr, the negative HRESULT and ANSI-free UTF-8 output reach the log.
 	h.mustContain(log, "Download failed: connection lost.")
@@ -57,7 +57,8 @@ func TestFullClaudeSetupFlowWithTheRealRunnerAndFakeTools(t *testing.T) {
 	text := string(data)
 	h.mustContain(text, "claude plugin marketplace add acme/m1 | DO_NOT_TRACK= DISABLE_TELEMETRY=")
 	h.mustContain(text, "npx -y skills add acme/three -g -a claude-code -s u1 -y | DO_NOT_TRACK=1 DISABLE_TELEMETRY=1")
-	h.mustContain(h.screen(), "Skills from acme/one could not be installed (exit 1).")
+	h.mustContain(h.screen(), "! Skills  acme/one · could not be installed · exit 1")
+	h.mustContain(h.log(), "Skills from acme/one could not be installed (exit 1).")
 	h.mustContain(h.log(), "Simulated failure: network unreachable.")
 	if os.Getenv("DO_NOT_TRACK") == "1" {
 		t.Fatal("telemetry variable leaked into the process")

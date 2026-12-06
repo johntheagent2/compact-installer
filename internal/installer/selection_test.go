@@ -3,8 +3,11 @@ package installer_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/johntheagent2/compact-installer/internal/ui"
 )
 
 func TestDiskSelectionScreen(t *testing.T) {
@@ -12,7 +15,7 @@ func TestDiskSelectionScreen(t *testing.T) {
 	if code := h.run("esc"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.golden("disk-selection", h.term.Screens[0])
+	h.golden("disk-selection", h.term.Lives[0])
 }
 
 func TestEscOnTheDiskScreenCancelsTheRunWithoutInstalling(t *testing.T) {
@@ -20,7 +23,8 @@ func TestEscOnTheDiskScreenCancelsTheRunWithoutInstalling(t *testing.T) {
 	if code := h.run("esc"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain(h.screen(), "Cancelled. No installations were requested.")
+	h.golden("cancelled", h.raw())
+	h.mustContain(h.screen(), "No installations were requested.")
 	h.mustContain(h.log(), "Cancelled. No installations were requested.")
 	if len(h.runner.Calls) != 0 {
 		t.Fatalf("commands ran: %v", h.runner.commands())
@@ -31,8 +35,8 @@ func TestDiskCursorWrapsAndStartsOnC(t *testing.T) {
 	h := newHarness(t)
 	h.run("up", "up", "esc")
 	// Two Up presses from C on a two-disk list land back on C.
-	h.mustContain(h.term.Screens[0], `> C:\ Windows | 120.0 GB free | App defaults`)
-	h.mustContain(h.term.Screens[0], "  "+h.diskD+" Data | 500.0 GB free | "+h.diskD+"Apps")
+	h.mustContain(h.term.Lives[0], `▸ C:\  Windows`)
+	h.mustMatch(h.term.Lives[0], `\n\s+`+regexp.QuoteMeta(h.diskD)+`  Data\s+500\.0 GB free · `+regexp.QuoteMeta(h.diskD)+`Apps\\<app>`)
 }
 
 func TestDiskCUsesAppDefaultsAndOtherDisksUseAppsFolderOnlyWhereSupported(t *testing.T) {
@@ -75,19 +79,15 @@ func TestAppSelectionScreenAndKeys(t *testing.T) {
 	h := newHarness(t)
 	// Defaults, then toggle Everything on with the keyboard, deselect all, select all.
 	h.run(join(pickC, keys("down", "down", "space"), keys("esc"), keys("esc"))...)
-	h.golden("app-selection", h.term.Screens[1])
-	h.mustContain(h.term.Screens[1], "> [ ] Notepad++") // Space toggled it off
+	h.golden("app-selection", h.term.Lives[1])
+	h.mustContain(h.term.Lives[1], "▸ ◻ Notepad++") // Space toggled it off
 }
 
 func TestAppKeysUpDownSpaceAllNone(t *testing.T) {
 	h := newHarness(t)
 	h.run(join(pickC, keys("a", "esc"), pickC, keys("d", "esc"), keys("esc"))...)
-	if got := h.term.Screens[1]; !strings.Contains(got, "Selected: 10") {
-		t.Fatalf("A must select all:\n%s", got)
-	}
-	if got := h.term.Screens[3]; !strings.Contains(got, "Selected: 0") {
-		t.Fatalf("D must deselect all:\n%s", got)
-	}
+	h.mustContain(h.term.Lives[1], "10 of 10")
+	h.mustContain(h.term.Lives[3], "0 of 10")
 }
 
 func TestEnterWithNothingSelectedExplainsAndStays(t *testing.T) {
@@ -100,15 +100,15 @@ func TestEverySelectionRunStartsFromTheCatalogDefaults(t *testing.T) {
 	h := newHarness(t)
 	h.run(join(pickC, keys("esc", "esc"))...)
 	h.run(join(pickC, keys("esc", "esc"))...)
-	for _, want := range []string{"[x] Steam", "[x] Discord", "[x] Notepad++", "[x] UniKey", "[x] 7-Zip", "[ ] Everything", "[ ] VLC", "[ ] PowerToys", "[ ] Claude Code", "[ ] Node.js"} {
-		h.mustContain(h.term.Screens[1], want)
+	for _, want := range []string{"◼ Steam", "◼ Discord", "◼ Notepad++", "◼ UniKey", "◼ 7-Zip", "◻ Everything", "◻ VLC", "◻ PowerToys", "◻ Claude Code", "◻ Node.js"} {
+		h.mustContain(h.term.Lives[1], want)
 	}
 }
 
 func TestReviewScreenListsDestinationsAndNothingRunsBeforeConfirmation(t *testing.T) {
 	h := newHarness(t)
 	h.run(join(pickD, keys("enter", "esc", "esc", "esc"))...)
-	h.golden("review", h.term.Screens[2])
+	h.golden("review", h.term.Lives[2])
 	if len(h.runner.Calls) != 0 {
 		t.Fatalf("commands ran before the dry run: %v", h.runner.commands())
 	}
@@ -119,13 +119,14 @@ func TestEscOnReviewReturnsToDiskSelectionAndOtherKeysReturnToTheList(t *testing
 	// Review -> other key -> list again -> review -> Esc -> disk screen -> Esc
 	h.run(join(pickC, keys("enter", "x", "enter", "esc", "esc"))...)
 	var kinds []string
-	for _, s := range h.term.Screens {
+	for _, s := range h.term.Lives {
+		s = ui.Strip(s)
 		switch {
-		case strings.Contains(s, "STEP 1 / 3"):
+		case strings.Contains(s, "Where should new apps go?"):
 			kinds = append(kinds, "disk")
-		case strings.Contains(s, "STEP 2 / 3"):
+		case strings.Contains(s, "Choose what to install"):
 			kinds = append(kinds, "apps")
-		case strings.Contains(s, "STEP 3 / 3"):
+		case strings.Contains(s, "Ready for a dry run"):
 			kinds = append(kinds, "review")
 		}
 	}
@@ -137,15 +138,15 @@ func TestEscOnReviewReturnsToDiskSelectionAndOtherKeysReturnToTheList(t *testing
 func TestSkillSelectionAppearsOnlyForClaudeCode(t *testing.T) {
 	h := newHarness(t)
 	h.run(join(pickC, pick(appSteam), keys("enter", "esc", "esc"))...)
-	for _, s := range h.term.Screens {
-		h.mustNotContain(s, "Choose Claude skills")
+	for _, s := range h.term.Lives {
+		h.mustNotContain(s, "Claude Code skills")
 	}
 }
 
 func TestSkillSelectionScreen(t *testing.T) {
 	h := newHarness(t)
 	h.run(join(pickC, pick(appClaude), keys("enter", "down", "esc", "esc", "esc"))...)
-	h.golden("skill-selection", h.term.Screens[2])
+	h.golden("skill-selection", h.term.Lives[2])
 }
 
 func TestSkillScreenKeysTicksAreKeptAndZeroSkillsIsAllowed(t *testing.T) {
@@ -155,18 +156,18 @@ func TestSkillScreenKeysTicksAreKeptAndZeroSkillsIsAllowed(t *testing.T) {
 		keys("esc"),                 // review: back to disks -> Esc here is "back"
 		keys("esc"))...)
 	_ = code
-	skills := h.term.Screens[2]
-	h.mustContain(skills, "Selected: 0 of 5")
+	skills := h.term.Lives[2]
+	h.mustContain(skills, "0 of 5")
 	// Come back: ticks were kept while changing selection (not reset to skills.json).
 	h2 := newHarness(t)
 	h2.run(join(pickC, pick(appClaude), keys("enter", "d", "enter", "x", "enter"), keys("esc", "esc", "esc"))...)
 	var skillScreens []string
-	for _, s := range h2.term.Screens {
-		if strings.Contains(s, "Choose Claude skills") {
+	for _, s := range h2.term.Lives {
+		if strings.Contains(ui.Strip(s), "Claude Code skills") {
 			skillScreens = append(skillScreens, s)
 		}
 	}
-	if len(skillScreens) != 2 || !strings.Contains(skillScreens[1], "Selected: 0 of 5") {
+	if len(skillScreens) != 2 || !strings.Contains(skillScreens[1], "0 of 5") {
 		t.Fatalf("ticks were not kept:\n%v", skillScreens)
 	}
 }
@@ -174,14 +175,12 @@ func TestSkillScreenKeysTicksAreKeptAndZeroSkillsIsAllowed(t *testing.T) {
 func TestSkillScreenToggleAllAndEscBackToApps(t *testing.T) {
 	h := newHarness(t)
 	h.run(join(pickC, pick(appClaude), keys("enter", "d", "space", "a", "esc", "esc", "esc"))...)
-	skills := h.term.Screens[2]
-	h.mustContain(skills, "Selected: 5 of 5")
-	h.mustContain(skills, "  acme/one")
-	h.mustContain(skills, "  acme/two")
+	skills := h.term.Lives[2]
+	h.mustContain(skills, "5 of 5")
+	h.mustContain(skills, "acme/one")
+	h.mustContain(skills, "acme/two")
 	// Esc returned to the app list.
-	if !strings.Contains(h.term.Screens[3], "STEP 2 / 3") {
-		t.Fatalf("expected the app list after Esc:\n%s", h.term.Screens[3])
-	}
+	h.mustContain(h.term.Lives[3], "Choose what to install")
 }
 
 func TestInvalidSkillCatalogIsReportedOnTheAppScreen(t *testing.T) {
@@ -189,7 +188,7 @@ func TestInvalidSkillCatalogIsReportedOnTheAppScreen(t *testing.T) {
 	mustWrite(t, filepath.Join(h.setupDir(), "skills.json"), `{ "schemaVersion": 9 }`)
 	h.run(join(pickC, pick(appClaude), keys("enter", "esc", "esc"))...)
 	h.mustContain(strings.Join(h.term.Frames, "|"), "Claude setup: skills.json: schemaVersion must be 1.")
-	for _, s := range h.term.Screens {
-		h.mustNotContain(s, "Choose Claude skills")
+	for _, s := range h.term.Lives {
+		h.mustNotContain(s, "Claude Code skills")
 	}
 }

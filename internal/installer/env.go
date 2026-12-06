@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/johntheagent2/compact-installer/internal/runner"
 )
@@ -40,9 +41,14 @@ type System interface {
 // Terminal runs one screen (a Bubble Tea model) to completion and returns the final model.
 type Terminal interface {
 	RunScreen(m tea.Model) (tea.Model, error)
-	// RunStep runs work while showing a live area (spinner and label). The area is gone when
-	// work returns, so nothing but what the caller prints stays in the history.
-	RunStep(label string, work func()) error
+	// RunStep runs work while showing a live area (spinner, label and, for installation, a bar
+	// counting finished apps). The area is gone when work returns, so nothing but what the
+	// caller prints stays in the history.
+	RunStep(live Live, work func()) error
+	// Size is the window width and height in cells.
+	Size() (width, height int)
+	// Renderer carries the colour profile and the light or dark background.
+	Renderer() *lipgloss.Renderer
 }
 
 // Env is everything the installer touches outside itself.

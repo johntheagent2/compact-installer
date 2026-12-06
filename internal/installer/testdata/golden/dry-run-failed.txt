@@ -1,0 +1,21 @@
+ [1;38;2;13;17;23;48;2;44;211;191m compact-installer [0m [38;2;139;147;158mv1.2.3 · Windows 11 x64[0m
+
+ [38;2;139;147;158;48;2;32;38;44m ✔ disk         [0m <DISK-D>\  Data
+ [38;2;139;147;158;48;2;32;38;44m ✔ apps         [0m Steam, Discord, Notepad++, UniKey, 7-Zip
+ [38;2;139;147;158;48;2;32;38;44m ✔ review       [0m 5 apps
+ [1;38;2;13;17;23;48;2;255;123;113m ✘ dry run      [0m [38;2;255;123;113m2 problems[0m[38;2;139;147;158m · installation blocked[0m
+
+                  [38;2;63;185;80m✔[0m Steam      <DISK-D>\Apps\Steam
+                  [38;2;210;153;34m↷[0m Discord    [38;2;139;147;158malready installed, will skip[0m
+                  [38;2;63;185;80m✔[0m Notepad++  <DISK-D>\Apps\Notepad++
+                  [38;2;255;123;113m✘[0m UniKey     [38;2;255;123;113mpackage version not found[0m
+                               [38;2;139;147;158m4.6.230919 x64 · check apps.json[0m
+                  [38;2;255;123;113m✘[0m 7-Zip      [38;2;255;123;113mdestination already exists[0m
+                               [38;2;139;147;158m<DISK-D>\Apps\7-Zip[0m
+
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log
+
+ [38;2;139;147;158many key change selection[0m
+
+                  [38;2;139;147;158mNo installations were requested.[0m
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log

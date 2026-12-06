@@ -1,6 +1,7 @@
 package installer_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,8 +41,8 @@ func TestInstallsOnlyTheChosenAppWithItsExactIdentityWithoutUpgrading(t *testing
 	for _, bad := range []string{"--allow-reboot", "--force", "--ignore-security-hash"} {
 		h.mustNotContain(install.String(), bad)
 	}
-	h.mustContain(h.screen(), "[1/1] Notepad++")
-	h.mustMatch(h.screen(), `Notepad\+\+\s+Installed\s+Installation completed\.`)
+	h.mustMatch(h.screen(), `✔ Notepad\+\+\s+installed · 0s`)
+	h.mustContain(h.log(), "Notepad++: Installed. Installation completed.")
 }
 
 func TestPinnedVersionArchitectureAndLocationArePassedToWinGet(t *testing.T) {
@@ -68,12 +69,15 @@ func TestSkipsExistingAppContinuesAfterFailureAndReportsDetailsAtTheEnd(t *testi
 	if len(h.runner.installs()) != 2 {
 		t.Fatalf("installs = %v", h.runner.installs())
 	}
-	summary := section(h.screen(), "Installation summary", "Retry 1 failed")
-	h.golden("summary-with-failure", summary)
-	for _, want := range []string{"Failed apps:", "Discord (Discord.Discord): Installation failed (0x8A150008). Download failed: connection lost.", "Log: " + h.logFiles()[0]} {
-		h.mustContain(summary, want)
+	h.golden("summary-with-failure", h.raw())
+	log := h.log()
+	for _, want := range []string{"Installation summary", "Failed apps:", "Discord (Discord.Discord): Installation failed (0x8A150008). Download failed: connection lost.", "Log: " + h.logFiles()[0]} {
+		h.mustContain(log, want)
 	}
-	h.mustContain(h.screen(), "[2/3] Discord")
+	h.mustMatch(h.screen(), `✘ failed\s+Discord \(Discord\.Discord\)\n\s+exit 0x8A150008\n\s+Download failed: connection lost\.`)
+	h.mustMatch(h.screen(), `✘ Discord\s+failed · 0x8A150008`)
+	h.mustMatch(h.screen(), `✔ done\s+1 installed · 1 skipped · 1 failed`)
+	h.mustContain(h.screen(), "log "+h.logFiles()[0])
 }
 
 func TestRetryRunsOnlyTheFailedAppsAndKeepsEarlierErrorsInTheLog(t *testing.T) {
@@ -97,7 +101,17 @@ func TestRetryRunsOnlyTheFailedAppsAndKeepsEarlierErrorsInTheLog(t *testing.T) {
 	h.mustContain(log, "Retrying failed apps...")
 	last := log[strings.LastIndex(log, "Installation summary"):]
 	h.mustNotContain(last, "Failed apps:")
-	h.mustContain(h.screen(), "[1/1] Discord")
+	var labels []string
+	for _, l := range h.term.Steps {
+		if l.Detail == "installing" {
+			labels = append(labels, l.Label)
+		}
+	}
+	if got := strings.Join(labels, ","); got != "Steam,Discord,Notepad++,Discord" {
+		t.Fatalf("install steps = %s", got)
+	}
+	h.mustMatch(h.screen(), `▸ retry\s+Retry failed apps\? \(y/N\)`)
+	h.mustMatch(h.screen(), `✔ done\s+3 installed`)
 }
 
 func TestFailedInstalledCheckDuringInstallationIsAFailureNotAReasonToInstall(t *testing.T) {
@@ -125,7 +139,7 @@ func TestRestartRequiredIsInstalledWithANoteAndNeverRestartsWindows(t *testing.T
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustMatch(h.screen(), `Steam\s+Installed\s+Restart Windows to finish installation\.`)
+	h.mustMatch(h.screen(), `✔ Steam\s+installed · restart Windows to finish`)
 	for _, c := range h.runner.commands() {
 		if strings.Contains(c, "shutdown") || strings.Contains(c, "restart") {
 			t.Fatalf("restart requested: %s", c)
@@ -141,8 +155,9 @@ func TestAlreadyInstalledExitCodesAreSkipped(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustMatch(h.screen(), `Steam\s+Skipped\s+Already installed\.`)
-	h.mustMatch(h.screen(), `Discord\s+Skipped\s+Installer reports that the app is already installed\.`)
+	h.mustMatch(h.screen(), `↷ Steam\s+already installed\n`)
+	h.mustMatch(h.screen(), `↷ Discord\s+already installed\n`)
+	h.mustContain(h.log(), "Discord: Skipped. Installer reports that the app is already installed.")
 }
 
 func TestUnknownNativeFailureShowsExitCodeAndOutput(t *testing.T) {
@@ -152,7 +167,8 @@ func TestUnknownNativeFailureShowsExitCodeAndOutput(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain(h.screen(), "Installation failed (0x00000057). Unexpected installer error.")
+	h.mustMatch(h.screen(), `✘ failed\s+Steam \(Valve\.Steam\)\n\s+exit 0x00000057\n\s+Unexpected installer error\.`)
+	h.mustContain(h.log(), "Installation failed (0x00000057). Unexpected installer error.")
 }
 
 func TestEveryCommandAndItsOutputAndExitCodeIsInTheLogButNotOnTheScreen(t *testing.T) {
@@ -196,8 +212,7 @@ func TestDestinationFailureAfterTheDryRunReturnsToDiskSelectionWithANotice(t *te
 	if got := h.runner.installs(); len(got) != 0 {
 		t.Fatalf("installs = %v", got)
 	}
-	last := h.term.Screens[len(h.term.Screens)-1]
-	h.mustContain(last, "STEP 1 / 3")
+	h.mustContain(h.lastLive(), "Where should new apps go?")
 }
 
 func TestDiskThatDisappearsBeforeInstallationReturnsToDiskSelection(t *testing.T) {
@@ -228,14 +243,14 @@ func TestUnwritableDestinationParentReturnsToDiskSelection(t *testing.T) {
 	if got := h.runner.installs(); len(got) != 0 {
 		t.Fatalf("installs = %v", got)
 	}
-	h.mustContain(h.term.Screens[len(h.term.Screens)-1], "STEP 1 / 3")
+	h.mustContain(h.lastLive(), "Where should new apps go?")
 }
 
 func TestSummaryScreenOfASuccessfulRun(t *testing.T) {
 	h := newHarness(t)
 	h.runner.always("list --id Valve.Steam", runner.Result{Output: "x"})
 	h.run(flow(pickC, nil, "i")...)
-	h.golden("summary", section(h.screen(), "Selected apps:", "ZZZ"))
+	h.golden("summary", h.raw())
 }
 
 func TestEachAppRunsInALiveStepDuringDryRunAndInstall(t *testing.T) {
@@ -244,14 +259,16 @@ func TestEachAppRunsInALiveStepDuringDryRunAndInstall(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	want := []string{"[1/2] Steam", "[2/2] Discord", "[1/2] Steam", "[2/2] Discord"}
-	if got := h.term.Steps; strings.Join(got, "|") != strings.Join(want, "|") {
+	var got []string
+	for _, l := range h.term.Steps {
+		got = append(got, fmt.Sprintf("%s|%s|%d/%d", l.Label, l.Detail, l.Done, l.Total))
+	}
+	want := []string{"Steam|dry run|0/0", "Discord|dry run|0/0", "Steam|installing|0/2", "Discord|installing|1/2"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("steps = %v, want %v", got, want)
 	}
-	// The scrollback still carries each app's lines in order.
-	h.mustMatch(h.screen(), `(?s)Checking Steam\.\.\..*Steam: PASS.*Checking Discord\.\.\..*Discord: PASS`)
-	h.mustMatch(h.screen(), `(?s)\[1/2\] Steam
-Checking Steam\.\.\.
-Installing Steam\.\.\.
-.*Installed`)
+	// Only the redesigned lines reach the screen: one line per app, no "Checking" noise.
+	h.mustMatch(h.screen(), `(?s)dry run\s+passed.*✔ Steam\s+app default location.*✔ Discord`)
+	h.mustMatch(h.screen(), `(?s)✔ Steam\s+installed.*✔ Discord\s+installed`)
+	h.mustNotContain(h.screen(), "Checking")
 }

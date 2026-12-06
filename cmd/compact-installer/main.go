@@ -27,7 +27,7 @@ func main() {
 	os.Exit(installer.Run(installer.Env{
 		Args:       os.Args[1:],
 		Version:    version,
-		Terminal:   installer.TeaTerminal{In: os.Stdin, Out: os.Stdout},
+		Terminal:   installer.NewTeaTerminal(os.Stdin, os.Stdout),
 		Out:        os.Stdout,
 		Runner:     runner.Exec{PathSources: machineAndUserPath},
 		System:     sys,

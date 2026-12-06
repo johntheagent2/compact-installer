@@ -99,8 +99,10 @@ func TestClaudeSetupInstallsPluginsThenOneSkillsInstallerPerSourceWithTelemetryO
 			}
 		}
 	}
-	h.mustContain(h.screen(), "Claude setup applied.")
-	h.mustContain(h.screen(), "Run `claude` and sign in.")
+	h.mustContain(h.log(), "Claude setup applied.")
+	h.mustContain(h.log(), "Run `claude` and sign in.")
+	h.mustContain(h.screen(), "Claude setup applied")
+	h.mustContain(h.screen(), "Next: run claude and sign in.")
 }
 
 func TestClaudeSetupAppliesOnlyAfterNodeAndClaudeAreInstalled(t *testing.T) {
@@ -155,11 +157,15 @@ func TestFailingPluginOrSkillSourceIsAWarningAndTheRunContinues(t *testing.T) {
 		t.Fatalf("setup warnings must not change the exit code, got %d", code)
 	}
 	screen := h.screen()
-	h.mustContain(screen, "Setup warnings:")
-	h.mustContain(screen, "  Plugin alpha could not be installed (exit 1).")
-	h.mustContain(screen, "  Skills from acme/one could not be installed (exit 1).")
+	h.mustContain(screen, "! Plugin  alpha · could not be installed · exit 1")
+	h.mustContain(screen, "! Skills  acme/one · could not be installed · exit 1")
+	h.mustContain(screen, "✔ Plugin  beta")
+	h.mustContain(screen, "2 setup warnings")
 	h.mustNotContain(screen, "network unreachable")
 	log := h.log()
+	h.mustContain(log, "Setup warnings:")
+	h.mustContain(log, "  Plugin alpha could not be installed (exit 1).")
+	h.mustContain(log, "  Skills from acme/one could not be installed (exit 1).")
 	h.mustContain(log, "    Simulated failure: network unreachable. | second line")
 	h.mustContain(strings.Join(h.toolCalls(), "\n"), "npx -y skills add acme/three")
 	h.mustContain(strings.Join(h.toolCalls(), "\n"), "claude plugin install beta")
@@ -172,7 +178,8 @@ func TestFailingMarketplaceSkipsItsPluginsButNotTheNextMarketplace(t *testing.T)
 	calls := strings.Join(h.toolCalls(), "\n")
 	h.mustNotContain(calls, "plugin install alpha")
 	h.mustContain(calls, "plugin install gamma")
-	h.mustContain(h.screen(), "Plugin marketplace acme/m1 could not be added (exit 2).")
+	h.mustContain(h.screen(), "! Plugin  alpha · marketplace acme/m1 could not be added · exit 2")
+	h.mustContain(h.log(), "Plugin marketplace acme/m1 could not be added (exit 2).")
 }
 
 func TestMissingClaudeAndNpxAreWarningsButFilesAreStillWritten(t *testing.T) {
@@ -186,13 +193,19 @@ func TestMissingClaudeAndNpxAreWarningsButFilesAreStillWritten(t *testing.T) {
 	}
 	screen := h.screen()
 	for _, want := range []string{
-		"Plugin alpha not installed: claude was not found.",
-		"Plugin beta not installed: claude was not found.",
-		"Plugin gamma not installed: claude was not found.",
-		"Skills from acme/one not installed: npx was not found.",
-		"Skills from acme/three not installed: npx was not found.",
+		"! Plugin  alpha · claude not found",
+		"! Plugin  beta · claude not found",
+		"! Plugin  gamma · claude not found",
+		"! Skills  acme/one · npx not found",
+		"! Skills  acme/three · npx not found",
 	} {
 		h.mustContain(screen, want)
+	}
+	for _, want := range []string{
+		"Plugin alpha not installed: claude was not found.",
+		"Skills from acme/one not installed: npx was not found.",
+	} {
+		h.mustContain(h.log(), want)
 	}
 	if _, err := os.Stat(filepath.Join(h.claudeDir(), "CLAUDE.md")); err != nil {
 		t.Fatal("setup files were not written")
@@ -205,7 +218,7 @@ func TestClaudeSetupIsAppliedWhenClaudeCodeWasAlreadyInstalled(t *testing.T) {
 	if code := claudeRun(h, "i"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustMatch(h.screen(), `Claude Code\s+Skipped`)
+	h.mustMatch(h.screen(), `↷ Claude Code\s+already installed`)
 	if len(h.toolCalls()) == 0 {
 		t.Fatal("the Claude setup was not applied")
 	}
@@ -283,7 +296,8 @@ func TestClaudeSetupIsAppliedOnceWhenTheUserDeclinesToRetryAnotherFailedApp(t *t
 	if n := len(h.runner.matching("claude plugin marketplace add acme/m1")); n != 1 {
 		t.Fatalf("setup applied %d times", n)
 	}
-	last := h.screen()[strings.LastIndex(h.screen(), "Claude setup applied."):]
+	log := h.log()
+	last := log[strings.LastIndex(log, "Claude setup applied."):]
 	h.mustContain(last, "Run `claude` and sign in.")
 }
 
@@ -297,7 +311,8 @@ func TestAnApplyStepThatThrowsIsASetupWarningNotAFailedRun(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain(h.screen(), "Claude setup could not be applied.")
+	h.mustContain(h.screen(), "Claude setup could not be applied")
+	h.mustContain(h.log(), "Claude setup could not be applied.")
 	h.mustContain(h.log(), "Claude setup is missing plugins.json.")
 }
 

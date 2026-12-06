@@ -7,100 +7,207 @@ import (
 
 	"github.com/johntheagent2/compact-installer/internal/catalog"
 	"github.com/johntheagent2/compact-installer/internal/claudesetup"
+	"github.com/johntheagent2/compact-installer/internal/ui"
 	"github.com/johntheagent2/compact-installer/internal/winget"
 )
 
-// dryRun checks every selected app (and the Claude setup) without running an installer.
+type dryStatus int
+
+const (
+	dryPass dryStatus = iota
+	drySkip
+	dryFail
+)
+
+// dryLine is the screen line of one dry run check.
+type dryLine struct {
+	status dryStatus
+	name   string
+	text   string // the destination or the reason
+	grey   string // grey detail after a pass
+	hint   string // grey second line after a failure
+}
+
+// dryRun checks every selected app (and the Claude setup if Claude Code is selected) without
+// running an installer. The screen gets one line per app; the log gets every check and command.
 func (in *installer) dryRun(apps []*catalog.App, disk string) (bool, error) {
-	passed := true
-	in.log.Message("DRY RUN - no app installers will run.")
+	var lines []dryLine
+	in.log.LogOnly("DRY RUN - no app installers will run.")
 	if !in.diskAvailable(disk) {
-		in.log.Message("FAILED: Selected disk is unavailable.")
-		passed = false
+		in.log.LogOnly("FAILED: Selected disk is unavailable.")
+		lines = append(lines, dryLine{status: dryFail, name: "Disk", text: disk + " is unavailable"})
 	}
-	for i, app := range apps {
-		lines, err := in.step(fmt.Sprintf("[%d/%d] %s", i+1, len(apps), app.Name), func() {
-			in.log.Message("Checking " + app.Name + "...")
-			if err := in.dryRunApp(app); err != nil {
-				passed = false
-				in.log.Message(app.Name + ": FAILED - " + err.Error())
+	for _, app := range apps {
+		var line dryLine
+		err := in.step(Live{Label: app.Name, Detail: "dry run"}, func() {
+			in.log.LogOnly("Checking " + app.Name + "...")
+			var ferr error
+			line, ferr = in.dryRunApp(app)
+			if ferr != nil {
+				in.log.LogOnly(app.Name + ": FAILED - " + ferr.Error())
 			}
 		})
-		in.log.Print(strings.TrimSuffix(lines, "\n"))
 		if err != nil {
 			return false, err
 		}
+		lines = append(lines, line)
 	}
 	if hasApp(apps, claudeCodeID) {
-		plan, err := claudesetup.BuildPlan(in.setupDir, in.claudeDir, in.skills)
-		if err != nil {
-			passed = false
-			in.log.Message("Claude setup: FAILED - " + err.Error())
-		} else {
-			in.log.Message("Claude setup: PASS - files will be written to " + in.claudeDir)
-			for _, f := range plan.Files {
-				in.log.Message("  Write: " + f.Path)
-			}
-			for _, p := range plan.Backups {
-				in.log.Message("  Back up: " + p)
-			}
-			for _, p := range plan.Plugins {
-				in.log.Message(fmt.Sprintf("  Plugin: %s (%s)", p.Name, p.Source))
-			}
-			for _, g := range plan.Skills {
-				in.log.Message(fmt.Sprintf("  Skills from %s: %s", g.Source, strings.Join(g.Names, ", ")))
-			}
-			if len(plan.Skills) == 0 {
-				in.log.Message("  No skills selected.")
+		lines = append(lines, in.dryRunClaudeSetup())
+	}
+	in.log.LogOnly("Dry run log: " + in.log.Path)
+
+	problems, install, skip := 0, 0, 0
+	var names []string
+	for _, l := range lines {
+		names = append(names, l.name)
+		switch l.status {
+		case dryFail:
+			problems++
+		case drySkip:
+			skip++
+		default:
+			if l.name != claudeSetupName {
+				install++
 			}
 		}
 	}
-	in.log.Message("Dry run log: " + in.log.Path)
-	return passed, nil
+	th := in.th
+	if problems > 0 {
+		in.print(th.Line(ui.Failed, "dry run", th.Red(ui.Count(problems, "problem"))+th.Grey(" "+ui.Dot+" installation blocked")))
+	} else {
+		in.print(th.Line(ui.OK, "dry run", th.Green("passed")+th.Grey(fmt.Sprintf(" %s %d to install, %d to skip", ui.Dot, install, skip))))
+	}
+	in.print("")
+	w := widest(names)
+	narrow := in.narrow()
+	for _, l := range lines {
+		switch l.status {
+		case dryFail:
+			in.print(in.itemRow(th.Red(ui.SymFailed), l.name, w, th.Red(l.text)))
+			if l.hint != "" && !narrow {
+				in.print(in.itemHint(w, l.hint))
+			}
+		case drySkip:
+			in.print(in.itemRow(th.Yellow(ui.SymSkip), l.name, w, th.Grey("already installed, will skip")))
+		default:
+			text := l.text
+			if l.grey != "" && !narrow {
+				text += th.Grey(l.grey)
+			}
+			in.print(in.itemRow(th.Green(ui.SymDone), l.name, w, text))
+		}
+	}
+	in.print("", in.logPath())
+	return problems == 0, nil
 }
 
-func (in *installer) dryRunApp(app *catalog.App) error {
+const claudeSetupName = "Claude setup"
+
+func (in *installer) dryRunClaudeSetup() dryLine {
+	th := in.th
+	plan, err := claudesetup.BuildPlan(in.setupDir, in.claudeDir, in.skills)
+	if err != nil {
+		in.log.LogOnly("Claude setup: FAILED - " + err.Error())
+		return dryLine{status: dryFail, name: claudeSetupName, text: "setup is invalid", hint: firstLine(err.Error())}
+	}
+	in.log.LogOnly("Claude setup: PASS - files will be written to " + in.claudeDir)
+	for _, f := range plan.Files {
+		in.log.LogOnly("  Write: " + f.Path)
+	}
+	for _, p := range plan.Backups {
+		in.log.LogOnly("  Back up: " + p)
+	}
+	for _, p := range plan.Plugins {
+		in.log.LogOnly(fmt.Sprintf("  Plugin: %s (%s)", p.Name, p.Source))
+	}
+	skills := 0
+	for _, g := range plan.Skills {
+		in.log.LogOnly(fmt.Sprintf("  Skills from %s: %s", g.Source, strings.Join(g.Names, ", ")))
+		skills += len(g.Names)
+	}
+	if len(plan.Skills) == 0 {
+		in.log.LogOnly("  No skills selected.")
+	}
+	counts := []string{ui.Count(len(plan.Files), "file"), ui.Count(len(plan.Backups), "backup"), ui.Count(len(plan.Plugins), "plugin"), ui.Count(skills, "skill")}
+	return dryLine{status: dryPass, name: claudeSetupName, text: th.Grey(strings.Join(counts, " "+ui.Dot+" "))}
+}
+
+// dryRunApp checks one app. The returned error carries the full text for the log; the line is
+// what the screen shows.
+func (in *installer) dryRunApp(app *catalog.App) (dryLine, error) {
+	line := dryLine{name: app.Name, status: dryFail}
+	fail := func(f *failure) (dryLine, error) {
+		line.text, line.hint = f.Short, f.Hint
+		return line, f
+	}
+	other := func(err error) (dryLine, error) {
+		return fail(&failure{Short: firstLine(err.Error()), Detail: err.Error()})
+	}
 	c := in.client()
 	pkg, err := c.Show(app.ID, app.Version, app.Architecture)
 	if err != nil {
-		return err
+		return other(err)
 	}
 	if pkg.Code != winget.CodeOK {
-		return fmt.Errorf("Package check failed: %s. %s", winget.CodeText(pkg.Code), pkg.Output)
+		f := &failure{Detail: fmt.Sprintf("Package check failed: %s. %s", winget.CodeText(pkg.Code), pkg.Output)}
+		if pkg.Code == winget.CodeNoInstalled {
+			f.Short, f.Hint = "package not found", "check apps.json"
+			if app.Version != "" {
+				f.Short = "package version not found"
+				f.Hint = strings.TrimSpace(app.Version+" "+app.Architecture) + " " + ui.Dot + " check apps.json"
+			}
+		} else if f.Short = firstLine(pkg.Output); f.Short == "" {
+			f.Short = "package check failed " + ui.Dot + " " + winget.CodeText(pkg.Code)
+		}
+		return fail(f)
 	}
 	installed, err := c.IsInstalled(app.ID)
 	var unexpected *winget.UnexpectedCodeError
 	if errors.As(err, &unexpected) {
-		return fmt.Errorf("Installed-app check failed: %s", unexpected.Out.Output)
+		return fail(&failure{Short: "installed-app check failed", Hint: firstLine(unexpected.Out.Output), Detail: "Installed-app check failed: " + unexpected.Out.Output})
 	}
 	if err != nil {
-		return err
+		return other(err)
 	}
-	target := appTarget(app)
+	target := "App default location" // the log keeps its wording
+	if app.Location != "" {
+		target = app.Location
+	}
 	if app.AddedFor != "" {
 		target += " (added for " + app.AddedFor + ")"
 	}
 	if installed {
-		in.log.Message(app.Name + ": PASS - already installed; will skip.")
-		return nil
+		in.log.LogOnly(app.Name + ": PASS - already installed; will skip.")
+		line.status = drySkip
+		return line, nil
 	}
 	if app.Location != "" {
 		if exists(app.Location) {
-			return fmt.Errorf("Destination already exists: %s", app.Location)
+			return fail(&failure{Short: "destination already exists", Hint: app.Location, Detail: "Destination already exists: " + app.Location})
 		}
 		for a := parentOf(app.Location); a != ""; a = parentOf(a) {
 			if st, err := statPath(a); err == nil {
 				if !st {
-					return fmt.Errorf("Destination parent is not a folder: %s", a)
+					return fail(&failure{Short: "destination parent is not a folder", Hint: a, Detail: "Destination parent is not a folder: " + a})
 				}
 				break
 			}
 		}
 	}
 	cmd := loggedCommand(winget.InstallArgs(app.ID, app.Version, app.Architecture, app.Location))
-	in.log.Message(fmt.Sprintf("%s: PASS - %s", app.Name, target))
-	in.log.Message(cmd)
-	return nil
+	in.log.LogOnly(fmt.Sprintf("%s: PASS - %s", app.Name, target))
+	in.log.LogOnly(cmd)
+	line.status = dryPass
+	if app.Location != "" {
+		line.text = app.Location
+	} else {
+		line.text = in.th.Grey("app default location")
+	}
+	if app.Version != "" || app.Architecture != "" {
+		line.grey = " " + ui.Dot + " " + strings.TrimSpace(app.Version+" "+app.Architecture)
+	}
+	return line, nil
 }
 
 // loggedCommand renders a winget command line for the log. Values that may hold spaces (id,

@@ -125,6 +125,12 @@ func atLeast19(output string) bool {
 
 // Find returns the first candidate that is a working WinGet 1.9 or newer, or "".
 func Find(candidates []string, run runner.Runner, log func(string)) string {
+	p, _ := FindVersion(candidates, run, log)
+	return p
+}
+
+// FindVersion is Find that also returns the WinGet version, for example "1.12.350".
+func FindVersion(candidates []string, run runner.Runner, log func(string)) (path, version string) {
 	seen := map[string]bool{}
 	for _, cand := range candidates {
 		key := strings.ToLower(cand)
@@ -138,10 +144,10 @@ func Find(candidates []string, run runner.Runner, log func(string)) string {
 			continue
 		}
 		if out.Code == CodeOK && atLeast19(out.Output) {
-			return cand
+			return cand, strings.TrimPrefix(versionRe.FindString(out.Output), "v")
 		}
 	}
-	return ""
+	return "", ""
 }
 
 const recoveryLink = "https://apps.microsoft.com/detail/9nblggh4nns1"
@@ -160,26 +166,26 @@ func powershell(run runner.Runner, script string) runner.Result {
 	return run.Run("powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script}, nil)
 }
 
-// Prepare registers App Installer, then repairs WinGet, and returns a working winget path.
-// candidates is called again after each step because new copies may have appeared.
-func Prepare(candidates func() []string, run runner.Runner, log func(string)) (string, error) {
-	if p := Find(candidates(), run, log); p != "" {
-		return p, nil
+// Prepare registers App Installer, then repairs WinGet, and returns a working winget path and
+// its version. candidates is called again after each step because new copies may have appeared.
+func Prepare(candidates func() []string, run runner.Runner, log func(string)) (string, string, error) {
+	if p, v := FindVersion(candidates(), run, log); p != "" {
+		return p, v, nil
 	}
 	log("Preparing WinGet...")
 	if res := powershell(run, registerScript); res.ExitCode != 0 || res.Err != nil {
 		log("App Installer registration: " + res.Output)
 	}
-	if p := Find(candidates(), run, log); p != "" {
-		return p, nil
+	if p, v := FindVersion(candidates(), run, log); p != "" {
+		return p, v, nil
 	}
 	log("Installing the Microsoft.WinGet.Client prerequisite from PowerShell Gallery...")
 	if res := powershell(run, repairScript); res.ExitCode != 0 || res.Err != nil {
-		return "", fmt.Errorf("Automatic WinGet setup failed: %s Install or update Microsoft App Installer, then run compact-installer.exe again. %s", res.Output, recoveryLink)
+		return "", "", fmt.Errorf("Automatic WinGet setup failed: %s Install or update Microsoft App Installer, then run compact-installer.exe again. %s", res.Output, recoveryLink)
 	}
-	p := Find(candidates(), run, log)
+	p, v := FindVersion(candidates(), run, log)
 	if p == "" {
-		return "", fmt.Errorf("WinGet is still unavailable after setup. Sign out and back in, then run compact-installer.exe again. If it still fails, install or update Microsoft App Installer.")
+		return "", "", fmt.Errorf("WinGet is still unavailable after setup. Sign out and back in, then run compact-installer.exe again. If it still fails, install or update Microsoft App Installer.")
 	}
-	return p, nil
+	return p, v, nil
 }

@@ -1,7 +1,6 @@
 package installer
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"github.com/johntheagent2/compact-installer/internal/catalog"
 	"github.com/johntheagent2/compact-installer/internal/claudesetup"
 	"github.com/johntheagent2/compact-installer/internal/runlog"
+	"github.com/johntheagent2/compact-installer/internal/ui"
 	"github.com/johntheagent2/compact-installer/internal/winget"
 )
 
@@ -20,6 +20,7 @@ const claudeCodeID = "Anthropic.ClaudeCode"
 
 type installer struct {
 	env       Env
+	th        *ui.Theme
 	log       *runlog.Log
 	run       loggedRunner
 	apps      []*catalog.App
@@ -39,23 +40,24 @@ func Run(env Env) int {
 		fmt.Fprintln(env.Out, "Usage: compact-installer.exe [--version]")
 		return 1
 	}
-	code := runInstaller(env)
+	th := ui.New(env.Terminal.Renderer())
+	code := runInstaller(env, th)
 	if env.System.OwnsConsole() && env.System.Interactive() {
-		fmt.Fprintln(env.Out, "\nPress any key to exit")
-		_, _ = env.Terminal.RunScreen(&keyScreen{})
+		fmt.Fprintln(env.Out)
+		_, _ = env.Terminal.RunScreen(&keyScreen{text: th.Hint("press any key to exit")})
 	}
 	return code
 }
 
-func runInstaller(env Env) int {
+func runInstaller(env Env, th *ui.Theme) int {
 	log, err := runlog.New(env.ExeDir, env.Now, env.Out)
 	if err != nil {
-		fmt.Fprintln(env.Out, red.Render("No log could be created. Extract the installer into a folder you can write to."))
+		fmt.Fprintln(env.Out, th.Line(ui.Failed, "failed", th.Red("No log could be created. Extract the installer into a folder you can write to.")))
 		return 1
 	}
 	defer log.Close()
 	in := &installer{
-		env: env, log: log,
+		env: env, th: th, log: log,
 		setupDir:  filepath.Join(env.ExeDir, "claude-setup"),
 		claudeDir: filepath.Join(env.ProfileDir, ".claude"),
 	}
@@ -67,8 +69,7 @@ func runInstaller(env Env) int {
 			msg = "Installer stopped: cancelled with Ctrl+C."
 		}
 		log.LogOnly(msg)
-		log.Print(red.Render(msg))
-		log.Print("Log: " + log.Path)
+		in.print(th.Line(ui.Failed, "failed", th.Red(msg)), in.logPath())
 		return 1
 	}
 	return code
@@ -79,15 +80,9 @@ func (in *installer) screen(m tea.Model) error {
 	return err
 }
 
-// step runs work under a live area labelled label and returns the screen lines the work
-// produced. They are held back while the live area shows, so the caller prints them afterwards
-// and the history reads exactly as it would without a live area.
-func (in *installer) step(label string, work func()) (string, error) {
-	var buf bytes.Buffer
-	restore := in.log.Divert(&buf)
-	err := in.env.Terminal.RunStep(label, work)
-	restore()
-	return buf.String(), err
+// step runs work under a live area; the area is gone when the work ends.
+func (in *installer) step(live Live, work func()) error {
+	return in.env.Terminal.RunStep(live, work)
 }
 
 func (in *installer) keyPrompt(text string) (string, error) {
@@ -109,6 +104,7 @@ func (in *installer) execute() (int, error) {
 	if !in.env.System.Interactive() {
 		return 0, errors.New("Open compact-installer.exe in an interactive Windows terminal; redirected input/output is not supported.")
 	}
+	in.print(in.th.Header(in.env.Version), "")
 	in.apps, err = catalog.Load(filepath.Join(in.env.ExeDir, "apps.json"))
 	if err != nil {
 		return 0, err
@@ -133,10 +129,14 @@ func (in *installer) execute() (int, error) {
 		if len(selection) == 0 {
 			continue
 		}
-		in.winget = winget.Find(in.env.System.WinGetCandidates(), in.run, in.log.Message)
+		in.winget = winget.Find(in.env.System.WinGetCandidates(), in.run, in.log.LogOnly)
 		if in.winget == "" {
-			in.log.Message("Prerequisite missing: working WinGet 1.9 or newer is required.")
-			key, err := in.keyPrompt("P: Prepare WinGet and retry | Any other key: change selection\n")
+			in.log.LogOnly("Prerequisite missing: working WinGet 1.9 or newer is required.")
+			th := in.th
+			in.print(th.Line(ui.Needs, "winget", th.Yellow("WinGet 1.9 or newer was not found")), "",
+				ui.Body("The installer can register Microsoft App Installer,"),
+				ui.Body("then repair WinGet for your account only."), "")
+			key, err := in.keyPrompt(th.Prompt(ui.KeyHint{Key: "p", Text: "prepare WinGet and retry"}, ui.KeyHint{Text: "any other key change selection"}))
 			if err != nil {
 				return 0, err
 			}
@@ -144,10 +144,18 @@ func (in *installer) execute() (int, error) {
 				selection = nil
 				continue
 			}
-			in.winget, err = winget.Prepare(in.env.System.WinGetCandidates, in.run, in.log.Message)
+			var version string
+			var prepErr error
+			err = in.step(Live{Tag: "winget", Label: "Preparing WinGet", Detail: "this can take a few minutes"}, func() {
+				in.winget, version, prepErr = winget.Prepare(in.env.System.WinGetCandidates, in.run, in.log.LogOnly)
+			})
 			if err != nil {
 				return 0, err
 			}
+			if prepErr != nil {
+				return 0, prepErr
+			}
+			in.print(th.Line(ui.Done, "winget", th.Green(ui.SymDone)+" WinGet "+version+" ready"))
 		}
 		selection, err = in.addRequiredApps(selection)
 		if err != nil {
@@ -159,13 +167,13 @@ func (in *installer) execute() (int, error) {
 			return 0, err
 		}
 		if !verified {
-			if _, err := in.keyPrompt(red.Render("Dry run failed. Installation blocked. Press a key to change selection.") + "\n"); err != nil {
+			if _, err := in.keyPrompt("\n" + in.th.Prompt(ui.KeyHint{Text: "any key change selection"})); err != nil {
 				return 0, err
 			}
 			selection = nil
 			continue
 		}
-		key, err := in.keyPrompt(green.Render("Dry run passed. I: Install | C: Change selection | Any other key: Exit") + "\n")
+		key, err := in.keyPrompt("\n" + in.th.Prompt(ui.KeyHint{Key: "i", Text: "install"}, ui.KeyHint{Key: "c", Text: "change selection"}, ui.KeyHint{Text: "any other key exit"}))
 		if err != nil {
 			return 0, err
 		}
@@ -185,15 +193,16 @@ func (in *installer) execute() (int, error) {
 	}
 
 	if len(selection) == 0 {
-		in.log.Message("Cancelled. No installations were requested.")
-		in.log.Message("Log: " + in.log.Path)
+		in.log.LogOnly("Cancelled. No installations were requested.")
+		in.log.LogOnly("Log: " + in.log.Path)
+		in.print("", ui.Body(in.th.Grey("No installations were requested.")), in.logPath())
 		return 0, nil
 	}
 	var names []string
 	for _, a := range selection {
 		names = append(names, a.Name)
 	}
-	in.log.Message("Selected apps: " + strings.Join(names, ", "))
+	in.log.LogOnly("Selected apps: " + strings.Join(names, ", "))
 	results, err := in.installSession(selection)
 	if err != nil {
 		return 0, err
@@ -214,7 +223,7 @@ func (in *installer) chooseDisk(notice string) (string, error) {
 	if len(disks) == 0 {
 		return "", errors.New("No local fixed disks with drive letters are available.")
 	}
-	s := newDiskScreen(disks, notice)
+	s := newDiskScreen(in.frame(), disks, notice)
 	if err := in.screen(s); err != nil {
 		return "", err
 	}
@@ -226,7 +235,7 @@ func (in *installer) chooseDisk(notice string) (string, error) {
 func (in *installer) chooseApps(disk string) ([]*catalog.App, error) {
 	pos, notice := 0, ""
 	for {
-		s := &appScreen{apps: in.apps, disk: disk, notice: notice, pos: pos}
+		s := &appScreen{frame: in.frame(), apps: in.apps, notice: notice, pos: pos}
 		notice = ""
 		if err := in.screen(s); err != nil {
 			return nil, err
@@ -245,7 +254,7 @@ func (in *installer) chooseApps(disk string) ([]*catalog.App, error) {
 				}
 				in.skills = groups
 			}
-			sk := newSkillScreen(in.skills)
+			sk := newSkillScreen(in.frame(), in.skills)
 			if err := in.screen(sk); err != nil {
 				return nil, err
 			}
@@ -253,7 +262,7 @@ func (in *installer) chooseApps(disk string) ([]*catalog.App, error) {
 				continue
 			}
 		}
-		r := &reviewScreen{selected: chosen, all: in.apps}
+		r := &reviewScreen{frame: in.frame(), selected: chosen, all: in.apps}
 		if err := in.screen(r); err != nil {
 			return nil, err
 		}
@@ -299,7 +308,7 @@ func (in *installer) addRequiredApps(apps []*catalog.App) ([]*catalog.App, error
 				switch q.Code {
 				case winget.CodeNoInstalled:
 					required.AddedFor = app.Name
-					in.log.Message(fmt.Sprintf("%s added for %s.", required.Name, app.Name))
+					in.log.LogOnly(fmt.Sprintf("%s added for %s.", required.Name, app.Name))
 					result = append(result, required)
 				case winget.CodeOK:
 				default:

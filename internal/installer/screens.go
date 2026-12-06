@@ -5,27 +5,11 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/johntheagent2/compact-installer/internal/catalog"
 	"github.com/johntheagent2/compact-installer/internal/claudesetup"
+	"github.com/johntheagent2/compact-installer/internal/ui"
 )
-
-var (
-	cyan    = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	white   = lipgloss.NewStyle().Foreground(lipgloss.Color("15"))
-	gray    = lipgloss.NewStyle().Foreground(lipgloss.Color("7"))
-	dim     = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	yellow  = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	green   = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	red     = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	bright  = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Bold(true)
-	nothing = lipgloss.NewStyle()
-)
-
-func header(step string) string {
-	return bright.Render(" COMPACT INSTALLER") + "\n" + white.Render(" "+step) + "\n" + dim.Render(strings.Repeat("-", 72)) + "\n"
-}
 
 // finishable lets the test terminal know when to stop feeding keys.
 type finishable interface{ Finished() bool }
@@ -49,9 +33,34 @@ func letter(msg tea.KeyMsg) string {
 
 func isSpace(msg tea.KeyMsg) bool { return msg.Type == tea.KeySpace || msg.String() == " " }
 
+// frame is what every screen knows about the window and the look.
+type frame struct {
+	th            *ui.Theme
+	width, height int
+}
+
+// resize keeps the window size current; it reports whether msg was a size message.
+func (f *frame) resize(msg tea.Msg) bool {
+	ws, ok := msg.(tea.WindowSizeMsg)
+	if ok {
+		f.width, f.height = ws.Width, ws.Height
+	}
+	return ok
+}
+
+// listRoom is how many list rows fit once fixed lines are taken off. One line stays free so
+// the view is never as tall as the window.
+func (f *frame) listRoom(fixed int) int {
+	if r := f.height - fixed - 1; r > 3 {
+		return r
+	}
+	return 3
+}
+
 // ---- disk screen ----
 
 type diskScreen struct {
+	frame
 	disks    []Disk
 	notice   string
 	pos      int
@@ -60,8 +69,8 @@ type diskScreen struct {
 	Canceled bool
 }
 
-func newDiskScreen(disks []Disk, notice string) *diskScreen {
-	s := &diskScreen{disks: disks, notice: notice}
+func newDiskScreen(f frame, disks []Disk, notice string) *diskScreen {
+	s := &diskScreen{frame: f, disks: disks, notice: notice}
 	for i, d := range disks {
 		if strings.EqualFold(d.Root, `C:\`) {
 			s.pos = i
@@ -73,6 +82,9 @@ func newDiskScreen(disks []Disk, notice string) *diskScreen {
 func (s *diskScreen) Finished() bool { return s.done }
 func (s *diskScreen) Init() tea.Cmd  { return nil }
 func (s *diskScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s.resize(msg) {
+		return s, nil
+	}
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return s, nil
@@ -96,33 +108,60 @@ func (s *diskScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (s *diskScreen) View() string {
+	th := s.th
+	if s.done {
+		if s.Canceled {
+			return ""
+		}
+		d := s.disks[s.pos]
+		return th.Line(ui.Done, "disk", d.Root+"  "+d.Label)
+	}
+	labelW := 0
+	for _, d := range s.disks {
+		if len(d.Label) > labelW {
+			labelW = len(d.Label)
+		}
+	}
+	narrow := ui.Narrow(s.width)
 	var b strings.Builder
-	b.WriteString(header("STEP 1 / 3   Choose installation disk"))
+	b.WriteString(th.Line(ui.Active, "disk", th.Bold("Where should new apps go?")) + "\n\n")
 	if s.notice != "" {
-		b.WriteString(yellow.Render(s.notice) + "\n")
+		for _, l := range ui.Wrap(s.notice, ui.Room(s.width), 3) {
+			b.WriteString(ui.Body(th.Yellow(l)) + "\n")
+		}
+		b.WriteString("\n")
 	}
-	for i, d := range s.disks {
-		cursor, style := " ", gray
+	room := s.listRoom(8)
+	start, end := ui.Window(len(s.disks), s.pos, room, 0)
+	for i := start; i < end; i++ {
+		d := s.disks[i]
+		root := d.Root
 		if i == s.pos {
-			cursor, style = ">", cyan
+			root = th.Bold(root)
 		}
-		target := d.Root + "Apps"
-		if strings.EqualFold(d.Root, `C:\`) {
-			target = "App defaults"
+		row := root + "  " + ui.Pad(d.Label, labelW)
+		if !narrow {
+			meaning := d.Root + `Apps\<app>`
+			if strings.EqualFold(d.Root, `C:\`) {
+				meaning = "app default locations"
+			}
+			row += "   " + th.Grey(fmt.Sprintf("%5.1f GB free %s %s", float64(d.FreeBytes)/(1<<30), ui.Dot, meaning))
 		}
-		b.WriteString(style.Render(fmt.Sprintf("%s %s %s | %.1f GB free | %s", cursor, d.Root, d.Label, float64(d.FreeBytes)/(1<<30), target)) + "\n")
+		b.WriteString(th.Row(i == s.pos, ui.Fit(row, ui.Room(s.width))) + "\n")
 	}
-	b.WriteString("\nUp/Down Move | Enter Choose | Esc Cancel\n")
+	b.WriteString("\n" + ui.Body(th.Grey("Removable and network drives are not listed.")) + "\n\n")
+	b.WriteString(th.Hint(ui.SymMoveKeys+" move", "enter choose", "esc cancel"))
 	return b.String()
 }
 
 // ---- app selection screen ----
 
 type appScreen struct {
+	frame
 	apps   []*catalog.App
-	disk   string
 	notice string
 	pos    int
+	top    int
 	done   bool
 	Back   bool // Esc
 }
@@ -130,6 +169,9 @@ type appScreen struct {
 func (s *appScreen) Finished() bool { return s.done }
 func (s *appScreen) Init() tea.Cmd  { return nil }
 func (s *appScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s.resize(msg) {
+		return s, nil
+	}
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return s, nil
@@ -177,33 +219,98 @@ func selectedApps(apps []*catalog.App) []*catalog.App {
 	return out
 }
 
+// appTarget is where an app goes, in plain text.
 func appTarget(a *catalog.App) string {
 	if a.Location != "" {
 		return a.Location
 	}
-	return "App default location"
+	return "app default location"
+}
+
+// requiredExtras names the apps that selected apps need and that are not selected themselves.
+func requiredExtras(all []*catalog.App) []string {
+	var out []string
+	for _, a := range selectedApps(all) {
+		if a.Requires == "" {
+			continue
+		}
+		for _, r := range all {
+			if r.ID == a.Requires && !r.Selected && !contains(out, r.Name) {
+				out = append(out, r.Name)
+			}
+		}
+	}
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *appScreen) View() string {
+	th := s.th
+	chosen := selectedApps(s.apps)
+	if s.done {
+		if s.Back {
+			return ""
+		}
+		var names []string
+		for _, a := range chosen {
+			names = append(names, a.Name)
+		}
+		extra := ""
+		if e := requiredExtras(s.apps); len(e) > 0 {
+			extra = " + " + strings.Join(e, ", ")
+		}
+		list := ui.Fit(strings.Join(names, ", "), ui.Room(s.width)-len(extra))
+		if extra != "" {
+			list += th.Grey(extra)
+		}
+		return th.Line(ui.Done, "apps", list)
+	}
+	nameW := 0
+	for _, a := range s.apps {
+		if len(a.Name) > nameW {
+			nameW = len(a.Name)
+		}
+	}
+	narrow := ui.Narrow(s.width)
 	var b strings.Builder
-	b.WriteString(header("STEP 2 / 3   Choose your apps"))
-	b.WriteString(cyan.Render(fmt.Sprintf("Disk: %s | Selected: %d", s.disk, len(selectedApps(s.apps)))) + "\n\n")
-	for i, a := range s.apps {
-		cursor, mark, style := " ", " ", gray
-		if i == s.pos {
-			cursor, style = ">", cyan
-		}
+	b.WriteString(th.Line(ui.Active, "apps", th.Bold("Choose what to install")+th.Grey(fmt.Sprintf(" %s %d of %d", ui.Dot, len(chosen), len(s.apps)))) + "\n\n")
+	room := s.listRoom(6)
+	var start, end int
+	start, end = ui.Window(len(s.apps), s.pos, room, s.top)
+	s.top = start
+	for i := start; i < end; i++ {
+		a := s.apps[i]
+		mark := th.Grey(ui.SymOff)
 		if a.Selected {
-			mark = "x"
+			mark = th.Green(ui.SymOn)
 		}
-		b.WriteString(style.Render(fmt.Sprintf("%s [%s] %-12s %s", cursor, mark, a.Name, a.Description)) + "\n")
-		b.WriteString(dim.Render("      "+appTarget(a)) + "\n")
+		name := a.Name
+		if i == s.pos {
+			name = th.Bold(name)
+		}
+		row := mark + " " + name
+		if !narrow {
+			row += strings.Repeat(" ", nameW-len(a.Name)) + "  " + th.Grey(a.Description)
+		}
+		b.WriteString(th.Row(i == s.pos, ui.Fit(row, ui.Room(s.width))) + "\n")
 	}
-	b.WriteString("\nUp/Down: move | Space: toggle | A: select all | D: deselect all\n")
-	b.WriteString("Enter: review | Esc: back to disks\n")
+	b.WriteString("\n")
 	if s.notice != "" {
-		b.WriteString(yellow.Render(s.notice) + "\n")
+		b.WriteString(ui.Body(th.Yellow(ui.Fit(s.notice, ui.Room(s.width)))))
+	} else if cur := s.apps[s.pos]; cur.Location != "" {
+		b.WriteString(ui.Body(ui.Fit(th.Grey("to ")+cur.Location, ui.Room(s.width))))
+	} else {
+		b.WriteString(ui.Body(th.Grey("app default location")))
 	}
+	b.WriteString("\n\n" + th.Hint(ui.SymMoveKeys+" move", "space toggle", "a all", "d none", "enter review", "esc back"))
 	return b.String()
 }
 
@@ -215,14 +322,16 @@ type skillRow struct {
 }
 
 type skillScreen struct {
+	frame
 	rows []skillRow
 	pos  int
+	top  int
 	done bool
 	Back bool
 }
 
-func newSkillScreen(groups []*claudesetup.SkillSource) *skillScreen {
-	s := &skillScreen{}
+func newSkillScreen(f frame, groups []*claudesetup.SkillSource) *skillScreen {
+	s := &skillScreen{frame: f}
 	for _, g := range groups {
 		for _, sk := range g.Skills {
 			s.rows = append(s.rows, skillRow{g.Source, sk})
@@ -234,6 +343,9 @@ func newSkillScreen(groups []*claudesetup.SkillSource) *skillScreen {
 func (s *skillScreen) Finished() bool { return s.done }
 func (s *skillScreen) Init() tea.Cmd  { return nil }
 func (s *skillScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s.resize(msg) {
+		return s, nil
+	}
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return s, nil
@@ -266,40 +378,78 @@ func (s *skillScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return s, nil
 }
 
-func (s *skillScreen) View() string {
-	var b strings.Builder
-	b.WriteString(header("STEP 2b / 3   Choose Claude skills"))
-	count := 0
+func (s *skillScreen) count() int {
+	n := 0
 	for _, r := range s.rows {
 		if r.skill.Selected {
-			count++
+			n++
 		}
 	}
-	b.WriteString(cyan.Render(fmt.Sprintf("Selected: %d of %d", count, len(s.rows))) + "\n\n")
+	return n
+}
+
+func (s *skillScreen) View() string {
+	th := s.th
+	if s.done {
+		if s.Back {
+			return ""
+		}
+		return th.Line(ui.Done, "skills", fmt.Sprintf("%d selected", s.count()))
+	}
+	// Flatten into display lines: a grey header before each source, then its skills.
+	type line struct {
+		text string
+		row  int // index into rows, or -1 for a header
+	}
+	var lines []line
+	cursorLine := 0
 	last := ""
+	nameW := 0
+	for _, r := range s.rows {
+		if len(r.skill.Name) > nameW {
+			nameW = len(r.skill.Name)
+		}
+	}
 	for i, r := range s.rows {
 		if r.source != last {
 			last = r.source
-			b.WriteString(white.Render("  "+last) + "\n")
+			lines = append(lines, line{ui.Body(th.Grey(r.source)), -1})
 		}
-		cursor, mark, style := " ", " ", gray
-		if i == s.pos {
-			cursor, style = ">", cyan
-		}
+		mark := th.Grey(ui.SymOff)
 		if r.skill.Selected {
-			mark = "x"
+			mark = th.Green(ui.SymOn)
 		}
-		b.WriteString(style.Render(fmt.Sprintf("  %s [%s] %s", cursor, mark, r.skill.Name)) + "\n")
+		name := r.skill.Name
+		if i == s.pos {
+			name = th.Bold(name)
+			cursorLine = len(lines)
+		}
+		lines = append(lines, line{th.Row(i == s.pos, ui.Fit(mark+" "+name, ui.Room(s.width))), i})
 	}
-	b.WriteString("\n" + dim.Render(s.rows[s.pos].skill.Description) + "\n\n")
-	b.WriteString("Up/Down: move | Space: toggle | A: select all | D: deselect all\n")
-	b.WriteString("Enter: continue | Esc: back to apps\n")
+	var b strings.Builder
+	b.WriteString(th.Line(ui.Active, "skills", th.Bold("Claude Code skills")+th.Grey(fmt.Sprintf(" %s %d of %d", ui.Dot, s.count(), len(s.rows)))) + "\n\n")
+	room := s.listRoom(8)
+	start, end := ui.Window(len(lines), cursorLine, room, s.top)
+	s.top = start
+	for _, l := range lines[start:end] {
+		b.WriteString(l.text + "\n")
+	}
+	b.WriteString("\n")
+	desc := ui.Wrap(s.rows[s.pos].skill.Description, ui.Room(s.width), 2)
+	for len(desc) < 2 {
+		desc = append(desc, "")
+	}
+	for _, d := range desc {
+		b.WriteString(ui.Body(th.Grey(d)) + "\n")
+	}
+	b.WriteString("\n" + th.Hint(ui.SymMoveKeys+" move", "space toggle", "a all", "d none", "enter continue", "esc back"))
 	return b.String()
 }
 
 // ---- review screen ----
 
 type reviewScreen struct {
+	frame
 	selected []*catalog.App
 	all      []*catalog.App
 	done     bool
@@ -318,6 +468,9 @@ const (
 func (s *reviewScreen) Finished() bool { return s.done }
 func (s *reviewScreen) Init() tea.Cmd  { return nil }
 func (s *reviewScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s.resize(msg) {
+		return s, nil
+	}
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return s, nil
@@ -336,28 +489,74 @@ func (s *reviewScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return s, tea.Quit
 }
 
-func (s *reviewScreen) View() string {
-	var b strings.Builder
-	b.WriteString(header("STEP 3 / 3   Review installation"))
-	for _, a := range s.selected {
-		b.WriteString(white.Render(fmt.Sprintf("  %s: %s", a.Name, appTarget(a))) + "\n")
-	}
+// rows lists the selected apps and the apps added for them, in the order they will run.
+func (s *reviewScreen) rows() []*catalog.App {
+	out := append([]*catalog.App(nil), s.selected...)
 	for _, a := range s.selected {
 		if a.Requires == "" {
 			continue
 		}
 		for _, r := range s.all {
-			if r.ID == a.Requires && !r.Selected {
-				b.WriteString(yellow.Render(fmt.Sprintf("  %s: App default location - added for %s unless already installed", r.Name, a.Name)) + "\n")
+			if r.ID == a.Requires && !r.Selected && !hasApp(out, r.ID) {
+				out = append(out, r)
 				break
 			}
 		}
 	}
-	b.WriteString("\nExisting apps will be skipped. Windows may ask for permission.\n")
-	b.WriteString("Continuing accepts the selected app licenses and WinGet source terms.\n")
-	b.WriteString("Dry run checks packages without running app installers.\n\n")
-	b.WriteString("> Dry run: Enter or D | Esc: back to disks | Other: change selection\n")
+	return out
+}
+
+func (s *reviewScreen) View() string {
+	th := s.th
+	rows := s.rows()
+	if s.done {
+		if s.Action != ActionDry {
+			return ""
+		}
+		return th.Line(ui.Done, "review", ui.Count(len(rows), "app"))
+	}
+	nameW := 0
+	for _, a := range rows {
+		if len(a.Name) > nameW {
+			nameW = len(a.Name)
+		}
+	}
+	narrow := ui.Narrow(s.width)
+	var b strings.Builder
+	b.WriteString(th.Line(ui.Active, "review", th.Bold("Ready for a dry run")) + "\n\n")
+	for _, a := range rows {
+		dest := th.Grey(appTarget(a))
+		if a.Location != "" {
+			dest = a.Location
+		}
+		line := ui.Pad(a.Name, nameW) + "  " + dest
+		if !narrow {
+			if a.Version != "" || a.Architecture != "" {
+				line += th.Grey(" " + ui.Dot + " " + strings.TrimSpace(a.Version+" "+a.Architecture))
+			}
+			if !a.Selected {
+				line += th.Grey(" " + ui.Dot + " added for " + addedFor(s.selected, a))
+			}
+		}
+		b.WriteString(ui.Body(ui.Fit(line, ui.Room(s.width))) + "\n")
+	}
+	b.WriteString("\n")
+	for _, n := range []string{"Existing apps are skipped. Windows may ask for permission.", "Continuing accepts the app licenses and WinGet source terms."} {
+		for _, l := range ui.Wrap(n, ui.Room(s.width), 3) {
+			b.WriteString(ui.Body(th.Grey(l)) + "\n")
+		}
+	}
+	b.WriteString("\n" + th.Hint("enter dry run", "esc back to disks", "any other key change apps"))
 	return b.String()
+}
+
+func addedFor(selected []*catalog.App, req *catalog.App) string {
+	for _, a := range selected {
+		if a.Requires == req.ID {
+			return a.Name
+		}
+	}
+	return ""
 }
 
 // ---- single key prompt ----

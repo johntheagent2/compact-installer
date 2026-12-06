@@ -1,28 +1,26 @@
-Selected apps: Steam, Discord, Notepad++, UniKey, 7-Zip
-[1/5] Steam
-Checking Steam...
-  Skipped
-[2/5] Discord
-Checking Discord...
-Installing Discord...
-  Installed
-[3/5] Notepad++
-Checking Notepad++...
-Installing Notepad++...
-  Installed
-[4/5] UniKey
-Checking UniKey...
-Installing UniKey...
-  Installed
-[5/5] 7-Zip
-Checking 7-Zip...
-Installing 7-Zip...
-  Installed
+ [1;38;2;13;17;23;48;2;44;211;191m compact-installer [0m [38;2;139;147;158mv1.2.3 · Windows 11 x64[0m
 
-Installation summary
-  Steam        Skipped   Already installed.
-  Discord      Installed Installation completed.
-  Notepad++    Installed Installation completed.
-  UniKey       Installed Installation completed.
-  7-Zip        Installed Installation completed.
-Log: <EXE>\logs\install-<STAMP>.log
+ [38;2;139;147;158;48;2;32;38;44m ✔ disk         [0m C:\  Windows
+ [38;2;139;147;158;48;2;32;38;44m ✔ apps         [0m Steam, Discord, Notepad++, UniKey, 7-Zip
+ [38;2;139;147;158;48;2;32;38;44m ✔ review       [0m 5 apps
+ [1;38;2;13;17;23;48;2;44;211;191m ✔ dry run      [0m [38;2;63;185;80mpassed[0m[38;2;139;147;158m · 4 to install, 1 to skip[0m
+
+                  [38;2;210;153;34m↷[0m Steam      [38;2;139;147;158malready installed, will skip[0m
+                  [38;2;63;185;80m✔[0m Discord    [38;2;139;147;158mapp default location[0m
+                  [38;2;63;185;80m✔[0m Notepad++  [38;2;139;147;158mapp default location[0m
+                  [38;2;63;185;80m✔[0m UniKey     [38;2;139;147;158mapp default location[0m[38;2;139;147;158m · 4.6.230919 x64[0m
+                  [38;2;63;185;80m✔[0m 7-Zip      [38;2;139;147;158mapp default location[0m
+
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log
+
+ [38;2;44;211;191mi[0m [38;2;139;147;158minstall[0m[38;2;139;147;158m · [0m[38;2;44;211;191mc[0m [38;2;139;147;158mchange selection[0m[38;2;139;147;158m · [0m[38;2;139;147;158many other key exit[0m
+
+ [1;38;2;94;234;211;48;2;19;78;73m ▸ install      [0m
+                  [38;2;210;153;34m↷[0m Steam      [38;2;139;147;158malready installed[0m
+                  [38;2;63;185;80m✔[0m Discord    [38;2;139;147;158minstalled[0m[38;2;139;147;158m · 0s[0m
+                  [38;2;63;185;80m✔[0m Notepad++  [38;2;139;147;158minstalled[0m[38;2;139;147;158m · 0s[0m
+                  [38;2;63;185;80m✔[0m UniKey     [38;2;139;147;158minstalled[0m[38;2;139;147;158m · 0s[0m
+                  [38;2;63;185;80m✔[0m 7-Zip      [38;2;139;147;158minstalled[0m[38;2;139;147;158m · 0s[0m
+
+ [1;38;2;13;17;23;48;2;44;211;191m ✔ done         [0m [38;2;63;185;80m4 installed[0m[38;2;139;147;158m · [0m[38;2;210;153;34m1 skipped[0m[38;2;139;147;158m · [0m[38;2;139;147;158m0s[0m
+                  [38;2;139;147;158mlog [0m<EXE>\logs\install-<STAMP>.log
