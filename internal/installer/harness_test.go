@@ -102,6 +102,14 @@ type testTerminal struct {
 	script  *keyScript
 	Screens []string // the final view of every screen
 	Frames  []string // every intermediate view too
+	Steps   []string // the label of every live step, in order
+}
+
+// RunStep completes the step synchronously; the live area is a real-terminal concern.
+func (tt *testTerminal) RunStep(label string, work func()) error {
+	tt.Steps = append(tt.Steps, label)
+	work()
+	return nil
 }
 
 var errScriptExhausted = errors.New("the key script ran out before the installer finished")

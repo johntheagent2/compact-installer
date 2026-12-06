@@ -49,8 +49,8 @@ func TestMissingPackageFailsTheDryRunAndBlocksInstallation(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain(h.screen(), "Steam: FAILED - Package verification failed: 0x8A150014. Package unavailable")
-	h.mustContain(h.screen(), "Verification failed. Installation blocked. Press a key to change selection.")
+	h.mustContain(h.screen(), "Steam: FAILED - Package check failed: 0x8A150014. Package unavailable")
+	h.mustContain(h.screen(), "Dry run failed. Installation blocked. Press a key to change selection.")
 	h.mustNotContain(h.screen(), "Dry run passed")
 	if got := h.runner.installs(); len(got) != 0 {
 		t.Fatalf("installs = %v", got)

@@ -50,6 +50,30 @@ func (c Client) List(id string) (Out, error) {
 	return c.Exec(append([]string{"list", "--id", id, "--exact"}, common...)...)
 }
 
+// UnexpectedCodeError is returned by IsInstalled when List exits with a code that means neither
+// "installed" nor "not installed".
+type UnexpectedCodeError struct{ Out Out }
+
+func (e *UnexpectedCodeError) Error() string {
+	return fmt.Sprintf("Could not check installed apps (%s). %s", CodeText(e.Out.Code), e.Out.Output)
+}
+
+// IsInstalled reports whether a package id is installed. Any exit code other than installed or
+// not-installed is an *UnexpectedCodeError.
+func (c Client) IsInstalled(id string) (bool, error) {
+	out, err := c.List(id)
+	if err != nil {
+		return false, err
+	}
+	switch out.Code {
+	case CodeOK:
+		return true, nil
+	case CodeNoInstalled:
+		return false, nil
+	}
+	return false, &UnexpectedCodeError{Out: out}
+}
+
 // Show checks a package (and optional version and architecture).
 func (c Client) Show(id, version, arch string) (Out, error) {
 	args := append([]string{"show", "--id", id, "--exact"}, common...)

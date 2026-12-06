@@ -237,3 +237,21 @@ func TestSummaryScreenOfASuccessfulRun(t *testing.T) {
 	h.run(flow(pickC, nil, "i")...)
 	h.golden("summary", section(h.screen(), "Selected apps:", "ZZZ"))
 }
+
+func TestEachAppRunsInALiveStepDuringDryRunAndInstall(t *testing.T) {
+	h := newHarness(t)
+	code := h.run(flow(pickC, pick(appSteam, appDiscord), "i")...)
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	want := []string{"[1/2] Steam", "[2/2] Discord", "[1/2] Steam", "[2/2] Discord"}
+	if got := h.term.Steps; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("steps = %v, want %v", got, want)
+	}
+	// The scrollback still carries each app's lines in order.
+	h.mustMatch(h.screen(), `(?s)Checking Steam\.\.\..*Steam: PASS.*Checking Discord\.\.\..*Discord: PASS`)
+	h.mustMatch(h.screen(), `(?s)\[1/2\] Steam
+Checking Steam\.\.\.
+Installing Steam\.\.\.
+.*Installed`)
+}

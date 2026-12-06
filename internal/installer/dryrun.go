@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,20 +18,26 @@ func (in *installer) dryRun(apps []*catalog.App, disk string) (bool, error) {
 		in.log.Message("FAILED: Selected disk is unavailable.")
 		passed = false
 	}
-	for _, app := range apps {
-		in.log.Message("Checking " + app.Name + "...")
-		if err := in.dryRunApp(app); err != nil {
-			passed = false
-			in.log.Message(app.Name + ": FAILED - " + err.Error())
+	for i, app := range apps {
+		lines, err := in.step(fmt.Sprintf("[%d/%d] %s", i+1, len(apps), app.Name), func() {
+			in.log.Message("Checking " + app.Name + "...")
+			if err := in.dryRunApp(app); err != nil {
+				passed = false
+				in.log.Message(app.Name + ": FAILED - " + err.Error())
+			}
+		})
+		in.log.Print(strings.TrimSuffix(lines, "\n"))
+		if err != nil {
+			return false, err
 		}
 	}
 	if hasApp(apps, claudeCodeID) {
-		plan, err := claudesetup.BuildPlan(in.setupDir, in.claude, in.skills)
+		plan, err := claudesetup.BuildPlan(in.setupDir, in.claudeDir, in.skills)
 		if err != nil {
 			passed = false
 			in.log.Message("Claude setup: FAILED - " + err.Error())
 		} else {
-			in.log.Message("Claude setup: PASS - files will be written to " + in.claude)
+			in.log.Message("Claude setup: PASS - files will be written to " + in.claudeDir)
 			for _, f := range plan.Files {
 				in.log.Message("  Write: " + f.Path)
 			}
@@ -59,20 +66,21 @@ func (in *installer) dryRunApp(app *catalog.App) error {
 		return err
 	}
 	if pkg.Code != winget.CodeOK {
-		return fmt.Errorf("Package verification failed: %s. %s", winget.CodeText(pkg.Code), pkg.Output)
+		return fmt.Errorf("Package check failed: %s. %s", winget.CodeText(pkg.Code), pkg.Output)
 	}
-	installed, err := c.List(app.ID)
+	installed, err := c.IsInstalled(app.ID)
+	var unexpected *winget.UnexpectedCodeError
+	if errors.As(err, &unexpected) {
+		return fmt.Errorf("Installed-app check failed: %s", unexpected.Out.Output)
+	}
 	if err != nil {
 		return err
-	}
-	if installed.Code != winget.CodeOK && installed.Code != winget.CodeNoInstalled {
-		return fmt.Errorf("Installed-app check failed: %s", installed.Output)
 	}
 	target := appTarget(app)
 	if app.AddedFor != "" {
 		target += " (added for " + app.AddedFor + ")"
 	}
-	if installed.Code == winget.CodeOK {
+	if installed {
 		in.log.Message(app.Name + ": PASS - already installed; will skip.")
 		return nil
 	}
@@ -89,17 +97,28 @@ func (in *installer) dryRunApp(app *catalog.App) error {
 			}
 		}
 	}
-	cmd := fmt.Sprintf(`winget install --id "%s" --exact --source winget --silent --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity`, app.ID)
-	if app.Version != "" {
-		cmd += ` --version "` + app.Version + `"`
-	}
-	if app.Architecture != "" {
-		cmd += " --architecture " + app.Architecture
-	}
-	if app.Location != "" {
-		cmd += ` --location "` + app.Location + `"`
-	}
+	cmd := loggedCommand(winget.InstallArgs(app.ID, app.Version, app.Architecture, app.Location))
 	in.log.Message(fmt.Sprintf("%s: PASS - %s", app.Name, target))
 	in.log.Message(cmd)
 	return nil
+}
+
+// loggedCommand renders a winget command line for the log. Values that may hold spaces (id,
+// version, location) are always quoted; any other argument is quoted only if it has a space.
+func loggedCommand(args []string) string {
+	parts := []string{"winget"}
+	for i, a := range args {
+		if i > 0 {
+			switch args[i-1] {
+			case "--id", "--version", "--location":
+				a = `"` + a + `"`
+			default:
+				if strings.Contains(a, " ") {
+					a = `"` + a + `"`
+				}
+			}
+		}
+		parts = append(parts, a)
+	}
+	return strings.Join(parts, " ")
 }

@@ -221,7 +221,7 @@ type skillScreen struct {
 	Back bool
 }
 
-func newSkillScreen(groups []*claudesetup.SkillGroup) *skillScreen {
+func newSkillScreen(groups []*claudesetup.SkillSource) *skillScreen {
 	s := &skillScreen{}
 	for _, g := range groups {
 		for _, sk := range g.Skills {
@@ -303,8 +303,17 @@ type reviewScreen struct {
 	selected []*catalog.App
 	all      []*catalog.App
 	done     bool
-	Action   string // "dry", "back" (Esc) or "change"
+	Action   ReviewAction
 }
+
+// ReviewAction is what the user chose on the review screen.
+type ReviewAction string
+
+const (
+	ActionDry    ReviewAction = "dry"
+	ActionBack   ReviewAction = "back" // Esc
+	ActionChange ReviewAction = "change"
+)
 
 func (s *reviewScreen) Finished() bool { return s.done }
 func (s *reviewScreen) Init() tea.Cmd  { return nil }
@@ -317,11 +326,11 @@ func (s *reviewScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case isKey(k, "ctrl+c"):
 		return s, tea.Interrupt
 	case isKey(k, "enter") || letter(k) == "d":
-		s.Action = "dry"
+		s.Action = ActionDry
 	case isKey(k, "esc"):
-		s.Action = "back"
+		s.Action = ActionBack
 	default:
-		s.Action = "change"
+		s.Action = ActionChange
 	}
 	s.done = true
 	return s, tea.Quit

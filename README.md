@@ -20,7 +20,7 @@ The current target excludes Windows 10, ARM PCs, offline installation, removable
 1. Extract the complete installer ZIP into a writable folder, such as Downloads or a USB drive. Keep `compact-installer.exe`, `apps.json`, and `claude-setup` together.
 2. Double-click **compact-installer.exe**, or run it from a terminal. The first time, Windows SmartScreen may show "Windows protected your PC" because the exe is not code-signed. Choose **More info**, then **Run anyway**.
 3. Choose a local fixed disk (letter, label, and free space are shown). C: uses app default directories; other disks use `Apps\<app name>`. Discord and PowerToys always use their app defaults. Then use **Up/Down** to move, **Space** to toggle an app, **A** to select all, or **D** to deselect all.
-4. Press **Enter** to review each planned destination, then **Enter** again to dry run. After verification passes, press **I** to install, **C** to change selection, or another key to exit. From the review screen, **Esc** returns to disk selection, where **Esc** cancels.
+4. Press **Enter** to review each planned destination, then **Enter** again to dry run. After the dry run passes, press **I** to install, **C** to change selection, or another key to exit. From the review screen, **Esc** returns to disk selection, where **Esc** cancels.
 5. Approve Windows permission prompts when needed. Check the summary and optionally retry failed apps.
 
 `compact-installer.exe --version` prints the version and exits. No other options exist. When started by double-click, the window stays open with "Press any key to exit"; when started from an existing terminal, it exits immediately with its exit code.
@@ -45,7 +45,7 @@ Launch compact-installer.exe
        Failures? -> Offer to retry only failed apps
 ```
 
-Changing the selection or disk runs verification again. Dry run queries package metadata and existing installations; it never runs app installers. Installation starts only after a successful dry run and your **I** confirmation. If destination validation fails, the tool returns to disk selection. If one installation fails, it continues with the remaining apps.
+Changing the selection or disk runs the dry run again. Dry run queries package metadata and existing installations; it never runs app installers. Installation starts only after a successful dry run and your **I** confirmation. If destination validation fails, the tool returns to disk selection. If one installation fails, it continues with the remaining apps.
 
 ## Included apps
 
@@ -113,7 +113,7 @@ CI (`.github/workflows/tests.yml`) runs `go vet` and `go test ./...` on `windows
 
 Edit apps.json beside compact-installer.exe. schemaVersion is 1; apps is an ordered nonempty array. Required fields: name (a valid Windows folder name), id (WinGet package ID), description, selectedByDefault (boolean), supportsCustomLocation (boolean). Optional version, architecture (x64/x86/neutral), and notes may be omitted or null. Omit version for the current compatible release. Duplicate IDs/names and invalid fields stop execution. Changes load on the next run; selections are never saved.
 
-Dry run checks package versions/architectures, installed apps, disk availability, and existing paths; logs planned commands; and blocks installation if verification fails. It creates no app folders or write-test files. It writes a diagnostic log, and WinGet queries may update source caches and their own logs. Destination write checks happen before installation. Real vendor behavior still requires actual install validation.
+Dry run checks package versions/architectures, installed apps, disk availability, and existing paths; logs planned commands; and blocks installation if any check fails. It creates no app folders or write-test files. It writes a diagnostic log, and WinGet queries may update source caches and their own logs. Destination write checks happen before installation. Real vendor behavior still requires actual install validation.
 
 ## Add another app
 
@@ -194,7 +194,7 @@ go run ./cmd/export-claude-setup
 git diff -- claude-setup
 ```
 
-The export reads `%USERPROFILE%\.claude` and `%USERPROFILE%\.agents\.skill-lock.json` (override with `-SourceClaudeDir`, `-SkillLockPath`, `-SourceProfile`, `-SetupDir`; the output folder defaults to `claude-setup` in the current folder). It copies only an allowlist (`CLAUDE.md`, `settings.json`, `statusline.js`, `agents\*.md`), removes the `hooks` block, replaces your profile path (backslash, escaped backslash, and forward slash forms) with `{{USERPROFILE}}`-style placeholders, writes `plugins.json` from your enabled plugins and known marketplaces, and builds `skills.json` from the skills lock file (grouped by skill source, all selected by default, descriptions copied from each skill's `SKILL.md`). Account-synced skills are excluded. If anything it would write looks like a credential (API keys, tokens, sign-in data), it fails and writes nothing. Review the diff before committing.
+The export reads `%USERPROFILE%\.claude` and `%USERPROFILE%\.agents\.skill-lock.json` (override with `-SourceClaudeDir`, `-SkillLockPath`, `-SourceProfile`, `-SetupDir`; the output folder defaults to `claude-setup` beside the nearest `go.mod` above the current folder). It copies only an allowlist (`CLAUDE.md`, `settings.json`, `statusline.js`, `agents\*.md`), removes the `hooks` block, replaces your profile path (backslash, escaped backslash, and forward slash forms) with `{{USERPROFILE}}`-style placeholders, writes `plugins.json` from your enabled plugins and known marketplaces, and builds `skills.json` from the skills lock file (grouped by skill source, all selected by default, descriptions copied from each skill's `SKILL.md`). Account-synced skills are excluded. If anything it would write looks like a credential (API keys, tokens, sign-in data), it fails and writes nothing. Review the diff before committing.
 
 ### Editing the skill catalog
 

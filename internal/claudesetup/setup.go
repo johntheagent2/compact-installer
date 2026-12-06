@@ -58,8 +58,8 @@ type Skill struct {
 	Selected    bool
 }
 
-// SkillGroup is a skill source and its skills.
-type SkillGroup struct {
+// SkillSource is a skill source and its skills.
+type SkillSource struct {
 	Source string
 	Skills []*Skill
 }
@@ -113,7 +113,7 @@ func headerCheck(v any, name string) (*object, error) {
 }
 
 // ReadSkillCatalog loads and validates skills.json.
-func ReadSkillCatalog(path string) ([]*SkillGroup, error) {
+func ReadSkillCatalog(path string) ([]*SkillSource, error) {
 	const name = "skills.json"
 	doc, err := readJSONFile(path, name)
 	if err != nil {
@@ -129,7 +129,7 @@ func ReadSkillCatalog(path string) ([]*SkillGroup, error) {
 		return nil, fmt.Errorf("%s: sources must be a nonempty array.", name)
 	}
 	seen := map[string]bool{}
-	var result []*SkillGroup
+	var result []*SkillSource
 	for _, raw := range sources {
 		entry, ok := asObject(raw)
 		if !ok {
@@ -148,7 +148,7 @@ func ReadSkillCatalog(path string) ([]*SkillGroup, error) {
 		if !ok || len(skills) == 0 {
 			return nil, fmt.Errorf("%s: '%s' skills must be a nonempty array.", name, source)
 		}
-		group := &SkillGroup{Source: source}
+		group := &SkillSource{Source: source}
 		seenSkills := map[string]bool{}
 		for _, sraw := range skills {
 			s, ok := asObject(sraw)
@@ -251,7 +251,7 @@ func setupFileList(dir string) []string {
 
 // BuildPlan checks the setup folder and says what applying it would do. When catalog is nil,
 // skills.json from the setup folder is read.
-func BuildPlan(setupDir, claudeDir string, catalog []*SkillGroup) (*Plan, error) {
+func BuildPlan(setupDir, claudeDir string, catalog []*SkillSource) (*Plan, error) {
 	if !isDir(setupDir) {
 		return nil, fmt.Errorf("Claude setup folder not found: %s", setupDir)
 	}
@@ -321,7 +321,7 @@ func profileToTokens(text, profile string) string {
 
 // Apply writes the setup into targetProfile\.claude (backing up overwritten files), then installs
 // plugins and the ticked skills through the runner. Tool problems come back as warnings.
-func Apply(setupDir, targetProfile string, catalog []*SkillGroup, run runner.Runner, now time.Time) ([]Warning, error) {
+func Apply(setupDir, targetProfile string, catalog []*SkillSource, run runner.Runner, now time.Time) ([]Warning, error) {
 	claudeDir := filepath.Join(targetProfile, ".claude")
 	plan, err := BuildPlan(setupDir, claudeDir, catalog)
 	if err != nil {

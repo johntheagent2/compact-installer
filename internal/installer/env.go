@@ -40,6 +40,9 @@ type System interface {
 // Terminal runs one screen (a Bubble Tea model) to completion and returns the final model.
 type Terminal interface {
 	RunScreen(m tea.Model) (tea.Model, error)
+	// RunStep runs work while showing a live area (spinner and label). The area is gone when
+	// work returns, so nothing but what the caller prints stays in the history.
+	RunStep(label string, work func()) error
 }
 
 // Env is everything the installer touches outside itself.

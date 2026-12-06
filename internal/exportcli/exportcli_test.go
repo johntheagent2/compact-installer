@@ -241,3 +241,35 @@ func TestExportReportsMissingClaudeFolder(t *testing.T) {
 		t.Fatalf("code=%d err=%q", code, errOut)
 	}
 }
+
+func TestExportDefaultsToClaudeSetupBesideNearestGoMod(t *testing.T) {
+	f := newFixture(t)
+	repo := t.TempDir()
+	write(t, filepath.Join(repo, "go.mod"), "module example.com/x\n")
+	deep := filepath.Join(repo, "cmd", "tool")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(deep)
+	var out, errOut bytes.Buffer
+	code := exportcli.Run([]string{"-SourceClaudeDir", f.claude, "-SkillLockPath", f.lock, "-SourceProfile", f.profile}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("code=%d err=%q", code, errOut.String())
+	}
+	if got := tree(t, filepath.Join(repo, "claude-setup")); !strings.Contains(got, "settings.json") {
+		t.Fatalf("nothing exported beside go.mod: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(deep, "claude-setup")); err == nil {
+		t.Fatal("exported into the working directory instead of the go.mod folder")
+	}
+}
+
+func TestExportWithoutGoModAsksForSetupDir(t *testing.T) {
+	f := newFixture(t)
+	t.Chdir(t.TempDir())
+	var out, errOut bytes.Buffer
+	code := exportcli.Run([]string{"-SourceClaudeDir", f.claude, "-SkillLockPath", f.lock, "-SourceProfile", f.profile}, &out, &errOut)
+	if code != 1 || !strings.Contains(errOut.String(), "-SetupDir") {
+		t.Fatalf("code=%d err=%q", code, errOut.String())
+	}
+}

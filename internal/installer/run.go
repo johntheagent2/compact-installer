@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -18,14 +19,14 @@ import (
 const claudeCodeID = "Anthropic.ClaudeCode"
 
 type installer struct {
-	env      Env
-	log      *runlog.Log
-	run      loggedRunner
-	apps     []*catalog.App
-	skills   []*claudesetup.SkillGroup
-	setupDir string
-	claude   string
-	winget   string
+	env       Env
+	log       *runlog.Log
+	run       loggedRunner
+	apps      []*catalog.App
+	skills    []*claudesetup.SkillSource
+	setupDir  string
+	claudeDir string
+	winget    string
 }
 
 // Run is the installer entry point. It returns the process exit code.
@@ -55,8 +56,8 @@ func runInstaller(env Env) int {
 	defer log.Close()
 	in := &installer{
 		env: env, log: log,
-		setupDir: filepath.Join(env.ExeDir, "claude-setup"),
-		claude:   filepath.Join(env.ProfileDir, ".claude"),
+		setupDir:  filepath.Join(env.ExeDir, "claude-setup"),
+		claudeDir: filepath.Join(env.ProfileDir, ".claude"),
 	}
 	in.run = loggedRunner{inner: env.Runner, log: log}
 	code, err := in.execute()
@@ -76,6 +77,17 @@ func runInstaller(env Env) int {
 func (in *installer) screen(m tea.Model) error {
 	_, err := in.env.Terminal.RunScreen(m)
 	return err
+}
+
+// step runs work under a live area labelled label and returns the screen lines the work
+// produced. They are held back while the live area shows, so the caller prints them afterwards
+// and the history reads exactly as it would without a live area.
+func (in *installer) step(label string, work func()) (string, error) {
+	var buf bytes.Buffer
+	restore := in.log.Divert(&buf)
+	err := in.env.Terminal.RunStep(label, work)
+	restore()
+	return buf.String(), err
 }
 
 func (in *installer) keyPrompt(text string) (string, error) {
@@ -147,7 +159,7 @@ func (in *installer) execute() (int, error) {
 			return 0, err
 		}
 		if !verified {
-			if _, err := in.keyPrompt(red.Render("Verification failed. Installation blocked. Press a key to change selection.") + "\n"); err != nil {
+			if _, err := in.keyPrompt(red.Render("Dry run failed. Installation blocked. Press a key to change selection.") + "\n"); err != nil {
 				return 0, err
 			}
 			selection = nil
@@ -187,7 +199,7 @@ func (in *installer) execute() (int, error) {
 		return 0, err
 	}
 	for _, r := range results {
-		if r.Status == "Failed" {
+		if r.Status == Failed {
 			return 1, nil
 		}
 	}
@@ -246,9 +258,9 @@ func (in *installer) chooseApps(disk string) ([]*catalog.App, error) {
 			return nil, err
 		}
 		switch r.Action {
-		case "dry":
+		case ActionDry:
 			return chosen, nil
-		case "back":
+		case ActionBack:
 			return nil, nil
 		}
 	}

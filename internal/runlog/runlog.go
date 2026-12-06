@@ -61,5 +61,13 @@ func (l *Log) Message(msg string) {
 // Print writes already styled text to the screen only.
 func (l *Log) Print(styled string) { fmt.Fprintln(l.out, styled) }
 
+// Divert sends screen output to w until the returned function is called. The log file is
+// unaffected.
+func (l *Log) Divert(w io.Writer) (restore func()) {
+	prev := l.out
+	l.out = w
+	return func() { l.out = prev }
+}
+
 // Out is the screen writer.
 func (l *Log) Out() io.Writer { return l.out }
